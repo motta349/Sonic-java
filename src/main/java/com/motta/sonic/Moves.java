@@ -21,6 +21,9 @@ public final class Moves {
     private static final double STOMP_SPEED = 2.0, STOMP_BOUNCE = 1.0;
     private static final double CLIMB_SPEED = 0.45, KICK_SPEED = 0.38;
     private static final int MAX_CLIMB = 70, KICK_TICKS = 8;
+    private static final double AIR_DASH_SPEED = 0.9;
+    private static final int AIR_DASH_PUSH = 5, AIR_DASH_ANIM = 14;
+    private static boolean usedAirDash;
 
     private static int pose = Poses.NONE;
     private static int ticks, charge, dashTime, airTicks, recentRun, kickTicks, blocked, targetSeen = -1;
@@ -55,6 +58,7 @@ public final class Moves {
         sneakWas = sneak;
 
         airTicks = player.onGround() ? 0 : airTicks + 1;
+        if (player.onGround() || player.isInWater()) usedAirDash = false;
         if (player.isSprinting() || pose == Poses.DASH) recentRun = 20;
         else if (recentRun > 0) recentRun--;
 
@@ -79,6 +83,7 @@ public final class Moves {
             case Poses.HOMING -> homing(player);
             case Poses.STOMP -> stomp(player);
             case Poses.CLIMB -> climb(player, jumpPressed, sneakPressed);
+            case Poses.AIRDASH -> airDash(player, sneakPressed);
             default -> idle(player, jumpPressed, sneakPressed);
         }
     }
@@ -103,10 +108,29 @@ public final class Moves {
             homingTarget = target(player);
             blocked = 0;
             set(player, Poses.HOMING);
+        } else if (jumpPressed && air && !usedAirDash) {
+            usedAirDash = true;
+            set(player, Poses.AIRDASH);
         } else if (sneakPressed && air) {
             set(player, Poses.STOMP);
         } else if (air && recentRun > 0 && player.input.forwardImpulse > 0 && player.horizontalCollision) {
             startClimb(player);
+        }
+    }
+
+    private static void airDash(LocalPlayer player, boolean sneakPressed) {
+        if (sneakPressed) {
+            set(player, Poses.STOMP);
+        } else if (player.onGround() || player.isInWater() || ticks > AIR_DASH_ANIM) {
+            set(player, Poses.NONE);
+        } else if (target(player) != null && player.input.jumping && ticks > AIR_DASH_PUSH) {
+            homingTarget = target(player);
+            blocked = 0;
+            set(player, Poses.HOMING);
+        } else if (ticks <= AIR_DASH_PUSH) {
+            Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
+            player.setDeltaMovement(look.x * AIR_DASH_SPEED, 0.05, look.z * AIR_DASH_SPEED);
+            send(player);
         }
     }
 
@@ -160,6 +184,7 @@ public final class Moves {
             Vec3 flat = new Vec3(to.x, 0, to.z).normalize();
             player.setDeltaMovement(-flat.x * BOUNCE_BACK, BOUNCE_UP, -flat.z * BOUNCE_BACK);
             airTicks = 2;
+            usedAirDash = false; // acertou: o dash volta
             set(player, Poses.NONE);
             return;
         }
@@ -192,7 +217,7 @@ public final class Moves {
 
     private static boolean touching(LocalPlayer player, Direction dir, double up) {
         return !player.level().noCollision(player, player.getBoundingBox()
-                .contract(0, 1.3, 0).move(dir.getStepX() * 0.15, up, dir.getStepZ() * 0.15));
+                .contract(0, player.getBbHeight() - 0.5, 0).move(dir.getStepX() * 0.15, up, dir.getStepZ() * 0.15));
     }
 
     private static void climb(LocalPlayer player, boolean jumpPressed, boolean sneakPressed) {

@@ -1,11 +1,18 @@
 package com.motta.sonic;
 
+import java.util.HashMap;
+import java.util.Map;
+
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -29,6 +36,8 @@ public final class SonicRenderer {
     private static final ResourceLocation SKIN = new ResourceLocation(SonicMod.ID, "textures/entity/sonic.png");
     private static final ResourceLocation BALL_SKIN = new ResourceLocation(SonicMod.ID, "textures/entity/sonic_ball.png");
     private static final float DEG = (float) Math.PI / 180F;
+
+    private static final ResourceLocation DASH_SKIN = new ResourceLocation(SonicMod.ID, "textures/entity/sonic_dash.png");
 
     private static ModelPart sonic;
     private static ModelPart ball;
@@ -64,7 +73,8 @@ public final class SonicRenderer {
         float pitch = Mth.lerp(partial, player.xRotO, player.getXRot());
         Poses.Pose state = Poses.get(player.getId());
         boolean climbing = state.id() == Poses.CLIMB;
-        boolean inBall = !climbing && (state.id() != Poses.NONE
+        boolean airDash = state.id() == Poses.AIRDASH;
+        boolean inBall = !climbing && !airDash && (state.id() != Poses.NONE
                 || !player.onGround() && !player.isInWater() && !player.getAbilities().flying
                 && !player.isPassenger() && Math.abs(player.getY() - player.yo) > 0.01);
         if (climbing) {
@@ -84,21 +94,82 @@ public final class SonicRenderer {
 
         ModelPart model = inBall ? ball : sonic;
         if (inBall) {
-            part(ball, "sonic", "root", "ball", "spinball").xRot = (player.tickCount + partial) * (state.id() == Poses.CHARGE ? 2.2F : 0.9F);
+            poseBall(state.id(), player.tickCount + partial);
         } else {
             animate(player, partial, headYaw, pitch, climbing);
+            if (airDash) poseAirDash(state.seconds());
         }
         VertexConsumer buffer = event.getMultiBufferSource()
                 .getBuffer(RenderType.entityCutoutNoCull(inBall ? BALL_SKIN : SKIN));
         int light = event.getPackedLight();
         int overlay = LivingEntityRenderer.getOverlayCoords(player, 0F);
         model.render(pose, buffer, light, overlay, 1F, 1F, 1F, 1F);
+        if (airDash) renderDashEffect(state.seconds(), pose, event.getMultiBufferSource());
         if (!inBall) {
             SonicArmor.render(player, sonic, pose, event.getMultiBufferSource(), light, overlay);
             renderItem(player, HumanoidArm.RIGHT, pose, event.getMultiBufferSource(), light);
             renderItem(player, HumanoidArm.LEFT, pose, event.getMultiBufferSource(), light);
         }
         pose.popPose();
+    }
+
+    /** Bola: normal no pulo, achatada carregando o spin dash, baixa rolando. */
+    private static void poseBall(int id, float time) {
+        ModelPart shell = part(ball, "sonic", "root", "ball");
+        shell.resetPose();
+        shell.xScale = shell.yScale = shell.zScale = 1F;
+        if (id == Poses.CHARGE) { // animation.ball.spindash
+            shell.xRot = -52.5F * DEG;
+            shell.y += 7F;
+            shell.z -= 2F;
+            shell.xScale = 0.8F;
+            shell.zScale = 1.9F;
+        } else if (id == Poses.DASH) { // bola do sonic.after_spindash
+            shell.y += 7.5F;
+            shell.xScale = shell.yScale = shell.zScale = 1.25F;
+        }
+        shell.getChild("spinball").xRot = time * 72F * DEG; // animation.ball.spin
+    }
+
+    private static void poseAirDash(float seconds) {
+        sonic.getAllParts().forEach(ModelPart::resetPose);
+        ModelPart full = part(sonic, "sonic", "root", "full");
+        ModelPart pelvis = full.getChild("pelvis");
+        Map<String, ModelPart> bones = new HashMap<>();
+        bones.put("full", full);
+        bones.put("pelvis", pelvis);
+        bones.put("skull", pelvis.getChild("skull"));
+        bones.put("chest", pelvis.getChild("chest"));
+        for (String side : new String[] {"left", "right"}) {
+            bones.put("arm_" + side, pelvis.getChild("arm_" + side));
+            bones.put("hand_" + side, part(pelvis, "arm_" + side, "hand_" + side));
+            bones.put("leg_" + side, full.getChild("leg_" + side));
+            bones.put("foot_" + side, part(full, "leg_" + side, "foot_" + side));
+        }
+        DashAnim.apply(bones, Math.min(seconds, 0.7083F));
+    }
+
+    /** O efeito do dash do addon: 16 quadros de 32x32 lado a lado. */
+    private static void renderDashEffect(float seconds, PoseStack pose, MultiBufferSource buffers) {
+        int frame = (int) (seconds * 24F);
+        if (frame > 15) return;
+        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucent(DASH_SKIN));
+        float u0 = frame / 17F, u1 = (frame + 1) / 17F;
+        // coordenadas do modelo: y para baixo, 24 = chao
+        float x0 = -10.5F / 16F, x1 = 11.5F / 16F, y0 = (24F - 25F) / 16F, y1 = (24F - 3F) / 16F;
+        float z = -9F / 16F;
+        Matrix4f m = pose.last().pose();
+        Matrix3f n = pose.last().normal();
+        vertex(out, m, n, x0, y1, z, u0, 1F);
+        vertex(out, m, n, x1, y1, z, u1, 1F);
+        vertex(out, m, n, x1, y0, z, u1, 0F);
+        vertex(out, m, n, x0, y0, z, u0, 0F);
+    }
+
+    private static void vertex(VertexConsumer out, Matrix4f m, Matrix3f n, float x, float y, float z,
+                               float u, float v) {
+        out.vertex(m, x, y, z).color(255, 255, 255, 255).uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY)
+                .uv2(LightTexture.FULL_BRIGHT).normal(n, 0F, 0F, -1F).endVertex();
     }
 
     private static void renderItem(Player player, HumanoidArm arm, PoseStack pose,

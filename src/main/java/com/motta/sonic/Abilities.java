@@ -6,6 +6,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -14,6 +16,7 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -26,11 +29,11 @@ public final class Abilities {
     private static final UUID STEP_ID = UUID.fromString("9e2c7d40-2a8f-4a0b-8f1e-51c3b7a6d222");
 
     private static final UUID PUNCH_ID = UUID.fromString("0f7c2d11-8a53-4a0e-9d0b-7c2a9e4b1c33");
-    private static final double PUNCH_BONUS = 6.0;  // dano extra do soco (3 coracoes)
+    private static final double PUNCH_BONUS = 3.0;  // soco de mao vazia: 1 + 3 = 4 de dano
     private static final double BASE_BONUS = 0.2;   // velocidade extra sempre
     private static final double RUN_BONUS = 1.8;    // extra com a corrida no maximo
     private static final int RAMP_TICKS = 60;       // 3 segundos ate o maximo
-    private static final double WATER_HEIGHT = 1.05; // altura dos pes a partir do bloco de agua
+    private static final double WATER_HEIGHT = 1.11; // acima da vitoria-regia (1.094) // altura dos pes a partir do bloco de agua
 
     // uma entrada para o cliente e outra para o servidor
     private static final Map<String, Integer> charge = new ConcurrentHashMap<>();
@@ -49,10 +52,10 @@ public final class Abilities {
         setModifier(player.getAttribute(Attributes.MOVEMENT_SPEED), SPEED_ID,
                 BASE_BONUS + RUN_BONUS * c / RAMP_TICKS, AttributeModifier.Operation.MULTIPLY_TOTAL);
         setModifier(player.getAttribute(Attributes.ATTACK_DAMAGE), PUNCH_ID,
-                PUNCH_BONUS, AttributeModifier.Operation.ADDITION);
-        // correndo, sobe 1 bloco sem pular
+                player.getMainHandItem().isEmpty() ? PUNCH_BONUS : 0.0, AttributeModifier.Operation.ADDITION);
+        // sempre sobe 1 bloco sem pular (e nao agarra em vitoria-regia)
         setModifier(player.getAttribute(ForgeMod.STEP_HEIGHT_ADDITION.get()), STEP_ID,
-                player.isSprinting() || isDashing(player, client) ? 0.5 : 0.0, AttributeModifier.Operation.ADDITION);
+                0.5, AttributeModifier.Operation.ADDITION);
 
         if (!client) player.getFoodData().setFoodLevel(20); // nunca para de correr por fome
         // o movimento do jogador e calculado no cliente dele
@@ -91,6 +94,25 @@ public final class Abilities {
         if (old != null && old.getAmount() == amount) return;
         attribute.removeModifier(id);
         if (amount != 0) attribute.addTransientModifier(new AttributeModifier(id, "sonic", amount, operation));
+    }
+
+    /** Caixa de colisao e visao na altura do modelo do Sonic. */
+    @SubscribeEvent
+    public static void onSize(EntityEvent.Size event) {
+        if (!(event.getEntity() instanceof Player)) return;
+        Pose pose = event.getPose();
+        if (pose == Pose.STANDING) {
+            event.setNewSize(EntityDimensions.scalable(0.6F, 1.4F));
+            event.setNewEyeHeight(1.2F);
+        } else if (pose == Pose.CROUCHING) {
+            event.setNewSize(EntityDimensions.scalable(0.6F, 1.2F));
+            event.setNewEyeHeight(1.0F);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        event.getEntity().refreshDimensions();
     }
 
     @SubscribeEvent

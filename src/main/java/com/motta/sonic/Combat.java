@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -22,6 +23,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -41,6 +43,7 @@ public final class Combat {
         float yaw;
         int poseTime;
         int target = -1;
+        long safeUntil;
     }
 
     private static final Map<UUID, State> STATES = new HashMap<>();
@@ -57,11 +60,12 @@ public final class Combat {
             case Network.Action.POSE -> {
                 int pose = action.value() & 15;
                 if (pose != state.pose) {
+                    if (state.pose == Poses.HOMING) state.safeUntil = player.level().getGameTime() + 10;
                     state.pose = pose;
                     state.poseTime = 0;
                     if (pose == Poses.CHARGE) play(player, ModSounds.SPINDASH.get());
                     if (pose == Poses.DASH) play(player, ModSounds.SPIN.get());
-                    if (pose == Poses.HOMING) play(player, ModSounds.HOMING.get());
+                    if (pose == Poses.HOMING || pose == Poses.AIRDASH) play(player, ModSounds.HOMING.get());
                 }
                 state.yaw = (action.value() >> 4) - 180F;
                 Network.toTracking(player, new Network.PoseSync(player.getId(), pose, state.yaw));
@@ -159,6 +163,11 @@ public final class Combat {
             }
         }
 
+        if (state.pose == Poses.CHARGE || state.pose == Poses.DASH) {
+            ((ServerLevel) player.level()).sendParticles(ParticleTypes.POOF,
+                    player.getX(), player.getY() + 0.1, player.getZ(), 2, 0.3, 0.05, 0.3, 0.02);
+        }
+
         // durante o homing a mira fica presa no alvo atual
         if (player.tickCount % 3 == 0 && state.pose != Poses.HOMING) {
             // a mira so aparece no ar, como no addon
@@ -168,6 +177,18 @@ public final class Combat {
                 state.target = target;
                 Network.toPlayer(player, new Network.Target(target));
             }
+        }
+    }
+
+    /** Nada acerta o jogador enquanto ele faz o homing attack. */
+    @SubscribeEvent
+    public static void onIncomingAttack(LivingAttackEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)
+                || event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
+        State state = state(player);
+        if (state.pose == Poses.HOMING && state.poseTime <= 100
+                || player.level().getGameTime() < state.safeUntil) {
+            event.setCanceled(true);
         }
     }
 
