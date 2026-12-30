@@ -1,0 +1,229 @@
+package com.motta.sonic;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+/** Movimentos do proprio jogador (o movimento e calculado no cliente). */
+@Mod.EventBusSubscriber(modid = SonicMod.ID, value = Dist.CLIENT)
+public final class Moves {
+    private static final int MAX_CHARGE = 40;
+    private static final double HOMING_SPEED = 1.5, BOUNCE_UP = 0.55, BOUNCE_BACK = 0.3;
+    private static final double STOMP_SPEED = 2.0, STOMP_BOUNCE = 1.0;
+    private static final double CLIMB_SPEED = 0.45, KICK_SPEED = 0.38;
+    private static final int MAX_CLIMB = 70, KICK_TICKS = 8;
+
+    private static int pose = Poses.NONE;
+    private static int ticks, charge, dashTime, airTicks, recentRun, kickTicks, blocked, targetSeen = -1;
+    private static boolean jumpWas, sneakWas;
+    private static Direction wall = Direction.NORTH;
+    private static Entity homingTarget;
+
+    public static boolean isDashing() {
+        return pose == Poses.DASH;
+    }
+
+    @SubscribeEvent
+    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        pose = Poses.NONE;
+        kickTicks = 0;
+        homingTarget = null;
+        Poses.clear();
+    }
+
+    @SubscribeEvent
+    public static void onTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player == null || mc.isPaused()) return;
+
+        boolean jump = player.input.jumping;
+        boolean sneak = player.input.shiftKeyDown;
+        boolean jumpPressed = jump && !jumpWas;
+        boolean sneakPressed = sneak && !sneakWas;
+        jumpWas = jump;
+        sneakWas = sneak;
+
+        airTicks = player.onGround() ? 0 : airTicks + 1;
+        if (player.isSprinting() || pose == Poses.DASH) recentRun = 20;
+        else if (recentRun > 0) recentRun--;
+
+        // aviso sonoro quando a mira pega um alvo novo
+        if (Poses.target != targetSeen) {
+            targetSeen = Poses.target;
+            if (targetSeen >= 0) {
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.LOCK_ON.get(), 1.0F, 0.6F));
+            }
+        }
+
+        if (player.isSpectator() || player.isPassenger() || player.isFallFlying() || !player.isAlive()) {
+            set(player, Poses.NONE);
+            kickTicks = 0;
+            return;
+        }
+
+        ticks++;
+        switch (pose) {
+            case Poses.CHARGE -> charge(player, jump);
+            case Poses.DASH -> dash(player, jumpPressed, sneakPressed);
+            case Poses.HOMING -> homing(player);
+            case Poses.STOMP -> stomp(player);
+            case Poses.CLIMB -> climb(player, jumpPressed, sneakPressed);
+            default -> idle(player, jumpPressed, sneakPressed);
+        }
+    }
+
+    private static void idle(LocalPlayer player, boolean jumpPressed, boolean sneakPressed) {
+        if (kickTicks > 0) {
+            kickTicks--;
+            Vec3 v = player.getDeltaMovement();
+            player.setDeltaMovement(-wall.getStepX() * KICK_SPEED, v.y, -wall.getStepZ() * KICK_SPEED);
+            if (player.onGround() || player.isInWater()) kickTicks = 0;
+            return;
+        }
+        boolean air = airTicks >= 2 && !player.isInWater() && !player.getAbilities().flying;
+
+        if (Keys.SPINDASH.isDown() && player.onGround() && !player.isInWater()) {
+            charge = 0;
+            set(player, Poses.CHARGE);
+        } else if (jumpPressed && air && target(player) != null) {
+            homingTarget = target(player);
+            blocked = 0;
+            set(player, Poses.HOMING);
+        } else if (sneakPressed && air) {
+            set(player, Poses.STOMP);
+        } else if (air && recentRun > 0 && player.input.forwardImpulse > 0 && player.horizontalCollision) {
+            startClimb(player);
+        }
+    }
+
+    private static Entity target(LocalPlayer player) {
+        Entity e = Poses.target < 0 ? null : player.level().getEntity(Poses.target);
+        return e instanceof LivingEntity living && living.isAlive() && player.distanceTo(e) < 14 ? e : null;
+    }
+
+    private static void charge(LocalPlayer player, boolean jump) {
+        if (!player.onGround() || jump) {
+            set(player, Poses.NONE);
+        } else if (Keys.SPINDASH.isDown()) {
+            charge = Math.min(MAX_CHARGE, charge + 1);
+            player.setDeltaMovement(0, player.getDeltaMovement().y, 0);
+            if (charge % 12 == 0) {
+                player.playSound(ModSounds.SPINDASH.get(), 0.5F, 1.0F + charge / (float) MAX_CHARGE);
+            }
+            send(player); // acompanha a direcao do olhar
+        } else {
+            dashTime = 40 + charge * 2;
+            set(player, Poses.DASH);
+        }
+    }
+
+    private static void dash(LocalPlayer player, boolean jumpPressed, boolean sneakPressed) {
+        if (ticks >= dashTime || jumpPressed || sneakPressed || player.isInWater() && !player.onGround()) {
+            set(player, Poses.NONE);
+            return;
+        }
+        double start = 0.65 + 0.75 * charge / MAX_CHARGE;
+        double speed = start + (0.15 - start) * ticks / dashTime;
+        Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
+        player.setDeltaMovement(look.x * speed, player.getDeltaMovement().y, look.z * speed);
+        send(player);
+    }
+
+    private static void homing(LocalPlayer player) {
+        Entity target = homingTarget;
+        if (target == null || !target.isAlive() || ticks > 80 || blocked > 4) {
+            set(player, Poses.NONE);
+            return;
+        }
+        Vec3 to = target.getBoundingBox().getCenter().subtract(player.getBoundingBox().getCenter());
+        double distance = to.length();
+        if (distance > 24) {
+            set(player, Poses.NONE);
+            return;
+        }
+        if (player.getBoundingBox().inflate(0.6).intersects(target.getBoundingBox())) {
+            Network.CHANNEL.sendToServer(new Network.Action(Network.Action.HOMING_HIT, target.getId()));
+            Vec3 flat = new Vec3(to.x, 0, to.z).normalize();
+            player.setDeltaMovement(-flat.x * BOUNCE_BACK, BOUNCE_UP, -flat.z * BOUNCE_BACK);
+            airTicks = 2;
+            set(player, Poses.NONE);
+            return;
+        }
+        blocked = player.horizontalCollision || player.verticalCollision ? blocked + 1 : 0;
+        Vec3 step = to.normalize().scale(Math.min(HOMING_SPEED, distance));
+        player.setDeltaMovement(step);
+    }
+
+    private static void stomp(LocalPlayer player) {
+        if (player.onGround() || player.isInWater()) {
+            if (player.onGround()) {
+                Network.CHANNEL.sendToServer(new Network.Action(Network.Action.STOMP_LAND, 0));
+                player.setDeltaMovement(0, STOMP_BOUNCE, 0);
+            }
+            set(player, Poses.NONE);
+        } else if (ticks > 200) {
+            set(player, Poses.NONE);
+        } else {
+            player.setDeltaMovement(0, -STOMP_SPEED, 0);
+        }
+    }
+
+    private static void startClimb(LocalPlayer player) {
+        Direction facing = Direction.fromYRot(player.getYRot());
+        // parede com pelo menos 2 blocos de altura
+        if (!touching(player, facing, 0.0) || !touching(player, facing, 1.3)) return;
+        wall = facing;
+        set(player, Poses.CLIMB);
+    }
+
+    private static boolean touching(LocalPlayer player, Direction dir, double up) {
+        return !player.level().noCollision(player, player.getBoundingBox()
+                .contract(0, 1.3, 0).move(dir.getStepX() * 0.15, up, dir.getStepZ() * 0.15));
+    }
+
+    private static void climb(LocalPlayer player, boolean jumpPressed, boolean sneakPressed) {
+        if (jumpPressed && ticks > 2) { // pulo na parede: joga uns 3 blocos para longe
+            kickTicks = KICK_TICKS;
+            player.setDeltaMovement(-wall.getStepX() * KICK_SPEED, 0.42, -wall.getStepZ() * KICK_SPEED);
+            player.playSound(ModSounds.JUMP.get(), 0.6F, 1.0F);
+            airTicks = 2;
+            set(player, Poses.NONE);
+        } else if (sneakPressed || player.input.forwardImpulse <= 0 || ticks > MAX_CLIMB
+                || player.verticalCollision && !player.onGround()) {
+            recentRun = 0;
+            set(player, Poses.NONE);
+        } else if (!touching(player, wall, 0.0)) { // chegou no topo
+            player.setDeltaMovement(wall.getStepX() * 0.3, 0.35, wall.getStepZ() * 0.3);
+            recentRun = 0;
+            set(player, Poses.NONE);
+        } else {
+            player.setDeltaMovement(wall.getStepX() * 0.1, CLIMB_SPEED, wall.getStepZ() * 0.1);
+            player.resetFallDistance();
+        }
+    }
+
+    private static void set(LocalPlayer player, int next) {
+        if (pose == next) return;
+        pose = next;
+        ticks = 0;
+        send(player);
+    }
+
+    private static void send(LocalPlayer player) {
+        float yaw = net.minecraft.util.Mth.wrapDegrees(pose == Poses.CLIMB ? wall.toYRot() : player.getYRot());
+        Poses.set(player.getId(), pose, yaw);
+        Network.CHANNEL.sendToServer(new Network.Action(Network.Action.POSE,
+                (Math.round(yaw + 180F) << 4) | pose));
+    }
+}

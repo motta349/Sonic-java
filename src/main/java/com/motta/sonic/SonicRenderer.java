@@ -4,7 +4,12 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -57,29 +62,76 @@ public final class SonicRenderer {
         float bodyYaw = Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot);
         float headYaw = Mth.wrapDegrees(Mth.rotLerp(partial, player.yHeadRotO, player.yHeadRot) - bodyYaw);
         float pitch = Mth.lerp(partial, player.xRotO, player.getXRot());
-        boolean inBall = !player.onGround() && !player.isInWater() && !player.getAbilities().flying
-                && !player.isPassenger() && Math.abs(player.getY() - player.yo) > 0.01;
+        Poses.Pose state = Poses.get(player.getId());
+        boolean climbing = state.id() == Poses.CLIMB;
+        boolean inBall = !climbing && (state.id() != Poses.NONE
+                || !player.onGround() && !player.isInWater() && !player.getAbilities().flying
+                && !player.isPassenger() && Math.abs(player.getY() - player.yo) > 0.01);
+        if (climbing) {
+            bodyYaw = state.yaw();
+            headYaw = 0F;
+            pitch = 0F;
+        }
 
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(180F - bodyYaw));
+        if (climbing) { // pes na parede, corpo para fora
+            pose.translate(0F, 0.9F, -0.3F);
+            pose.mulPose(Axis.XP.rotationDegrees(90F));
+        }
         pose.scale(-0.9375F, -0.9375F, 0.9375F);
         pose.translate(0F, -1.501F, 0F);
 
         ModelPart model = inBall ? ball : sonic;
         if (inBall) {
-            part(ball, "sonic", "root", "ball", "spinball").xRot = (player.tickCount + partial) * 0.9F;
+            part(ball, "sonic", "root", "ball", "spinball").xRot = (player.tickCount + partial) * (state.id() == Poses.CHARGE ? 2.2F : 0.9F);
         } else {
-            animate(player, partial, headYaw, pitch);
+            animate(player, partial, headYaw, pitch, climbing);
         }
         VertexConsumer buffer = event.getMultiBufferSource()
                 .getBuffer(RenderType.entityCutoutNoCull(inBall ? BALL_SKIN : SKIN));
-        model.render(pose, buffer, event.getPackedLight(),
-                LivingEntityRenderer.getOverlayCoords(player, 0F), 1F, 1F, 1F, 1F);
+        int light = event.getPackedLight();
+        int overlay = LivingEntityRenderer.getOverlayCoords(player, 0F);
+        model.render(pose, buffer, light, overlay, 1F, 1F, 1F, 1F);
+        if (!inBall) {
+            SonicArmor.render(player, sonic, pose, event.getMultiBufferSource(), light, overlay);
+            renderItem(player, HumanoidArm.RIGHT, pose, event.getMultiBufferSource(), light);
+            renderItem(player, HumanoidArm.LEFT, pose, event.getMultiBufferSource(), light);
+        }
         pose.popPose();
     }
 
-    private static void animate(Player player, float partial, float headYaw, float pitch) {
+    private static void renderItem(Player player, HumanoidArm arm, PoseStack pose,
+                                   MultiBufferSource buffers, int light) {
+        boolean main = player.getMainArm() == arm;
+        ItemStack stack = main ? player.getMainHandItem() : player.getOffhandItem();
+        if (stack.isEmpty()) return;
+        boolean left = arm == HumanoidArm.LEFT;
+        String side = left ? "left" : "right";
+        pose.pushPose();
+        ModelPart part = sonic;
+        for (String name : new String[] {"sonic", "root", "full", "pelvis", "arm_" + side, "hand_" + side}) {
+            part = part.getChild(name);
+            part.translateAndRotate(pose);
+        }
+        pose.mulPose(Axis.XP.rotationDegrees(-90F));
+        pose.mulPose(Axis.YP.rotationDegrees(180F));
+        pose.translate(0F, 0.0625F, -0.25F);
+        Minecraft.getInstance().gameRenderer.itemInHandRenderer.renderItem(player, stack,
+                left ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
+                left, pose, buffers, light);
+        pose.popPose();
+    }
+
+    private static void animate(Player player, float partial, float headYaw, float pitch, boolean climbing) {
         sonic.getAllParts().forEach(ModelPart::resetPose);
+        // chapeu e costas somem quando tem armadura por cima; o mesmo para os sapatos
+        ModelPart body = part(sonic, "sonic", "root", "full");
+        boolean boots = SonicArmor.wears(player, EquipmentSlot.FEET);
+        part(body, "leg_left", "foot_left").visible = !boots;
+        part(body, "leg_right", "foot_right").visible = !boots;
+        part(body, "pelvis", "skull", "hat").visible = !SonicArmor.wears(player, EquipmentSlot.HEAD);
+        part(body, "pelvis", "chest", "back").visible = !SonicArmor.wears(player, EquipmentSlot.CHEST);
         ModelPart pelvis = part(sonic, "sonic", "root", "full", "pelvis");
         ModelPart head = pelvis.getChild("skull");
         ModelPart armL = pelvis.getChild("arm_left");
@@ -90,7 +142,7 @@ public final class SonicRenderer {
 
         float pos = player.walkAnimation.position(partial);
         float amount = Math.min(1F, player.walkAnimation.speed(partial));
-        boolean running = player.isSprinting() && amount > 0.5F;
+        boolean running = climbing || player.isSprinting() && amount > 0.5F;
 
         head.yRot = headYaw * DEG;
         head.xRot = pitch * DEG;
@@ -137,6 +189,8 @@ public final class SonicRenderer {
         arm.zRot = right ? 0.1F : -0.1F;
         VertexConsumer buffer = event.getMultiBufferSource().getBuffer(RenderType.entityCutoutNoCull(SKIN));
         arm.render(event.getPoseStack(), buffer, event.getPackedLight(), OverlayTexture.NO_OVERLAY);
+        SonicArmor.renderArm(event.getPlayer(), right ? "arm_right" : "arm_left", arm,
+                event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
         arm.resetPose();
     }
 }

@@ -54,4 +54,78 @@ public final class SonicModels {
         PartDefinition b7 = b5.addOrReplaceChild("tail_right2", CubeListBuilder.create().texOffs(0, 20).mirror(true).addBox(-2F, 0F, -2.5F, 4F, 9F, 5F).texOffs(18, 20).mirror(true).addBox(-2F, 9F, -2.5F, 4F, 1F, 5F), PartPose.offsetAndRotation(-1F, 0F, 2.5F, 0F, 0F, 0F));
         return LayerDefinition.create(mesh, 64, 64);
     }
+
+    public static LayerDefinition helmet() {
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition top = mesh.getRoot();
+        PartDefinition b0 = top.addOrReplaceChild("sonic", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 24F, 0F, 0F, 0F, 0F));
+        PartDefinition b1 = b0.addOrReplaceChild("root", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 0F, 0F, 0F, 0F, 0F));
+        PartDefinition b2 = b1.addOrReplaceChild("full", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, -18F, 0F, 0F, 0F, 0F));
+        PartDefinition b3 = b2.addOrReplaceChild("pelvis", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 5F, 0F, 0F, 0F, 0F));
+        PartDefinition b4 = b3.addOrReplaceChild("skull", CubeListBuilder.create().texOffs(0, 0).mirror(false).addBox(-4F, -8F, -4F, 8F, 8F, 8F, new CubeDeformation(1F)), PartPose.offsetAndRotation(0F, -5F, 0F, 0F, 0F, 0F));
+        PartDefinition b5 = b4.addOrReplaceChild("hat", CubeListBuilder.create().texOffs(0, 16).mirror(false).addBox(-4F, -26F, -4F, 8F, 8F, 8F, new CubeDeformation(1.5F)), PartPose.offsetAndRotation(0F, 18F, 0F, 0F, 0F, 0F));
+        PartDefinition b6 = b3.addOrReplaceChild("arm_right", CubeListBuilder.create(), PartPose.offsetAndRotation(-3F, -4F, 0F, 0F, 0F, 0F));
+        PartDefinition b7 = b6.addOrReplaceChild("hand_right", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 4F, 0F, 0F, 0F, 0F));
+        PartDefinition b8 = b7.addOrReplaceChild("rightItem", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 3F, 0F, 0F, 0F, 0F));
+        PartDefinition b9 = b3.addOrReplaceChild("arm_left", CubeListBuilder.create(), PartPose.offsetAndRotation(3F, -4F, 0F, 0F, 0F, 0F));
+        PartDefinition b10 = b9.addOrReplaceChild("hand_left", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 4F, 0F, 0F, 0F, 0F));
+        PartDefinition b11 = b10.addOrReplaceChild("leftItem", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 3F, 0F, 0F, 0F, 0F));
+        return LayerDefinition.create(mesh, 64, 64);
+    }
+
+    public static LayerDefinition chestplate() {
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition top = mesh.getRoot();
+        PartDefinition b0 = top.addOrReplaceChild("sonic", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 24F, 0F, 0F, 0F, 0F));
+        PartDefinition b1 = b0.addOrReplaceChild("root", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 0F, 0F, 0F, 0F, 0F));
+        PartDefinition b2 = b1.addOrReplaceChild("full", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, -18F, 0F, 0F, 0F, 0F));
+        PartDefinition b3 = b2.addOrReplaceChild("pelvis", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 5F, 0F, 0F, 0F, 0F));
+        PartDefinition b4 = b3.addOrReplaceChild("chest", CubeListBuilder.create().texOffs(32, 0).mirror(false).addBox(-2.5F, 0F, -2F, 5F, 5F, 4F, new CubeDeformation(1.01F)), PartPose.offsetAndRotation(0F, -5F, 0F, 0F, 0F, 0F));
+        PartDefinition b5 = b3.addOrReplaceChild("arm_right", CubeListBuilder.create().texOffs(32, 25).mirror(false).addBox(-1.5F, -1F, -0.5F, 1F, 5F, 1F, new CubeDeformation(1F)), PartPose.offsetAndRotation(-3F, -4F, 0F, 0F, 0F, 0F));
+        PartDefinition b6 = b3.addOrReplaceChild("arm_left", CubeListBuilder.create().texOffs(32, 25).mirror(true).addBox(0.5F, -1F, -0.5F, 1F, 5F, 1F, new CubeDeformation(1F)), PartPose.offsetAndRotation(3F, -4F, 0F, 0F, 0F, 0F));
+        PartDefinition b7 = b5.addOrReplaceChild("hand_right", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 4F, 0F, 0F, 0F, 0F));
+        PartDefinition b8 = b7.addOrReplaceChild("rightItem", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 3F, 0F, 0F, 0F, 0F));
+        PartDefinition b9 = b6.addOrReplaceChild("hand_left", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 4F, 0F, 0F, 0F, 0F));
+        PartDefinition b10 = b9.addOrReplaceChild("leftItem", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 3F, 0F, 0F, 0F, 0F));
+        return LayerDefinition.create(mesh, 64, 64);
+    }
+
+    public static LayerDefinition leggings() {
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition top = mesh.getRoot();
+        PartDefinition b0 = top.addOrReplaceChild("sonic", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 24F, 0F, 0F, 0F, 0F));
+        PartDefinition b1 = b0.addOrReplaceChild("root", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 0F, 0F, 0F, 0F, 0F));
+        PartDefinition b2 = b1.addOrReplaceChild("full", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, -18F, 0F, 0F, 0F, 0F));
+        PartDefinition b3 = b2.addOrReplaceChild("leg_right", CubeListBuilder.create().texOffs(24, 32).mirror(false).addBox(-1F, 0F, -1F, 2F, 6F, 2F, new CubeDeformation(0.49F)), PartPose.offsetAndRotation(-1F, 5F, 0F, 0F, 0F, 0F));
+        PartDefinition b4 = b2.addOrReplaceChild("leg_left", CubeListBuilder.create().texOffs(24, 32).mirror(true).addBox(-1F, 0F, -1F, 2F, 6F, 2F, new CubeDeformation(0.49F)), PartPose.offsetAndRotation(1F, 5F, 0F, 0F, 0F, 0F));
+        PartDefinition b5 = b2.addOrReplaceChild("pelvis", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 5F, 0F, 0F, 0F, 0F));
+        PartDefinition b6 = b5.addOrReplaceChild("chest", CubeListBuilder.create().texOffs(32, 9).mirror(false).addBox(-2.5F, 0F, -2F, 5F, 5F, 4F, new CubeDeformation(0.5F)), PartPose.offsetAndRotation(0F, -5F, 0F, 0F, 0F, 0F));
+        PartDefinition b7 = b5.addOrReplaceChild("arm_right", CubeListBuilder.create(), PartPose.offsetAndRotation(-3F, -4F, 0F, 0F, 0F, 0F));
+        PartDefinition b8 = b7.addOrReplaceChild("hand_right", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 4F, 0F, 0F, 0F, 0F));
+        PartDefinition b9 = b8.addOrReplaceChild("rightItem", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 3F, 0F, 0F, 0F, 0F));
+        PartDefinition b10 = b5.addOrReplaceChild("arm_left", CubeListBuilder.create(), PartPose.offsetAndRotation(3F, -4F, 0F, 0F, 0F, 0F));
+        PartDefinition b11 = b10.addOrReplaceChild("hand_left", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 4F, 0F, 0F, 0F, 0F));
+        PartDefinition b12 = b11.addOrReplaceChild("leftItem", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 3F, 0F, 0F, 0F, 0F));
+        return LayerDefinition.create(mesh, 64, 64);
+    }
+
+    public static LayerDefinition boots() {
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition top = mesh.getRoot();
+        PartDefinition b0 = top.addOrReplaceChild("sonic", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 24F, 0F, 0F, 0F, 0F));
+        PartDefinition b1 = b0.addOrReplaceChild("root", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 0F, 0F, 0F, 0F, 0F));
+        PartDefinition b2 = b1.addOrReplaceChild("full", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, -18F, 0F, 0F, 0F, 0F));
+        PartDefinition b3 = b2.addOrReplaceChild("leg_left", CubeListBuilder.create().texOffs(32, 18).mirror(false).addBox(-1.5F, 6F, -1.5F, 3F, 4F, 3F, new CubeDeformation(1F)), PartPose.offsetAndRotation(1F, 5F, 0F, 0F, 0F, 0F));
+        PartDefinition b4 = b3.addOrReplaceChild("foot_left", CubeListBuilder.create().texOffs(0, 32).mirror(true).addBox(-2F, 0F, -6F, 4F, 4F, 8F, new CubeDeformation(1F)), PartPose.offsetAndRotation(0F, 9F, 0F, 0F, 0F, 0F));
+        PartDefinition b5 = b2.addOrReplaceChild("leg_right", CubeListBuilder.create().texOffs(32, 18).mirror(true).addBox(-1.5F, 6F, -1.5F, 3F, 4F, 3F, new CubeDeformation(1F)), PartPose.offsetAndRotation(-1F, 5F, 0F, 0F, 0F, 0F));
+        PartDefinition b6 = b5.addOrReplaceChild("foot_right", CubeListBuilder.create().texOffs(0, 32).mirror(false).addBox(-2F, 0F, -6F, 4F, 4F, 8F, new CubeDeformation(1F)), PartPose.offsetAndRotation(0F, 9F, 0F, 0F, 0F, 0F));
+        PartDefinition b7 = b2.addOrReplaceChild("pelvis", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 5F, 0F, 0F, 0F, 0F));
+        PartDefinition b8 = b7.addOrReplaceChild("arm_right", CubeListBuilder.create(), PartPose.offsetAndRotation(-3F, -4F, 0F, 0F, 0F, 0F));
+        PartDefinition b9 = b8.addOrReplaceChild("hand_right", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 4F, 0F, 0F, 0F, 0F));
+        PartDefinition b10 = b9.addOrReplaceChild("rightItem", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 3F, 0F, 0F, 0F, 0F));
+        PartDefinition b11 = b7.addOrReplaceChild("arm_left", CubeListBuilder.create(), PartPose.offsetAndRotation(3F, -4F, 0F, 0F, 0F, 0F));
+        PartDefinition b12 = b11.addOrReplaceChild("hand_left", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 4F, 0F, 0F, 0F, 0F));
+        PartDefinition b13 = b12.addOrReplaceChild("leftItem", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 3F, 0F, 0F, 0F, 0F));
+        return LayerDefinition.create(mesh, 64, 64);
+    }
 }

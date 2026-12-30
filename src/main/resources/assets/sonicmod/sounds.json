@@ -1,0 +1,38 @@
+{
+  "punch": {
+    "sounds": [
+      "sonicmod:punch",
+      "sonicmod:punch2"
+    ]
+  },
+  "homing_attack": {
+    "sounds": [
+      "sonicmod:homing_attack"
+    ]
+  },
+  "lock_on": {
+    "sounds": [
+      "sonicmod:lock_on"
+    ]
+  },
+  "spindash": {
+    "sounds": [
+      "sonicmod:spindash"
+    ]
+  },
+  "spin": {
+    "sounds": [
+      "sonicmod:spin"
+    ]
+  },
+  "stomp": {
+    "sounds": [
+      "sonicmod:stomp"
+    ]
+  },
+  "jump_ball": {
+    "sounds": [
+      "sonicmod:jump_ball"
+    ]
+  }
+}

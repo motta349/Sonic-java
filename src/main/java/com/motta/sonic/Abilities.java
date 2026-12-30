@@ -25,6 +25,8 @@ public final class Abilities {
     private static final UUID SPEED_ID = UUID.fromString("6b1a4b8e-6f1c-4d53-9a53-0d6a2f4c9b11");
     private static final UUID STEP_ID = UUID.fromString("9e2c7d40-2a8f-4a0b-8f1e-51c3b7a6d222");
 
+    private static final UUID PUNCH_ID = UUID.fromString("0f7c2d11-8a53-4a0e-9d0b-7c2a9e4b1c33");
+    private static final double PUNCH_BONUS = 6.0;  // dano extra do soco (3 coracoes)
     private static final double BASE_BONUS = 0.2;   // velocidade extra sempre
     private static final double RUN_BONUS = 1.8;    // extra com a corrida no maximo
     private static final int RAMP_TICKS = 60;       // 3 segundos ate o maximo
@@ -46,9 +48,11 @@ public final class Abilities {
 
         setModifier(player.getAttribute(Attributes.MOVEMENT_SPEED), SPEED_ID,
                 BASE_BONUS + RUN_BONUS * c / RAMP_TICKS, AttributeModifier.Operation.MULTIPLY_TOTAL);
+        setModifier(player.getAttribute(Attributes.ATTACK_DAMAGE), PUNCH_ID,
+                PUNCH_BONUS, AttributeModifier.Operation.ADDITION);
         // correndo, sobe 1 bloco sem pular
         setModifier(player.getAttribute(ForgeMod.STEP_HEIGHT_ADDITION.get()), STEP_ID,
-                player.isSprinting() ? 0.5 : 0.0, AttributeModifier.Operation.ADDITION);
+                player.isSprinting() || isDashing(player, client) ? 0.5 : 0.0, AttributeModifier.Operation.ADDITION);
 
         if (!client) player.getFoodData().setFoodLevel(20); // nunca para de correr por fome
         // o movimento do jogador e calculado no cliente dele
@@ -56,7 +60,7 @@ public final class Abilities {
     }
 
     private static void waterRun(Player player, boolean move) {
-        if (!player.isSprinting() || player.isShiftKeyDown() || player.getAbilities().flying
+        if (!(player.isSprinting() || isDashing(player, player.level().isClientSide)) || player.isShiftKeyDown() || player.getAbilities().flying
                 || player.isFallFlying() || player.isPassenger()) return;
         Vec3 v = player.getDeltaMovement();
         if (v.y > 0.05) return; // pulando
@@ -74,6 +78,10 @@ public final class Abilities {
             player.setDeltaMovement(v.x, 0.0, v.z);
             player.setOnGround(true);
         }
+    }
+
+    private static boolean isDashing(Player player, boolean client) {
+        return client && Poses.get(player.getId()).id() == Poses.DASH;
     }
 
     private static void setModifier(AttributeInstance attribute, UUID id, double amount,

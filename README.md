@@ -1,7 +1,13 @@
 # Sonic (Forge 1.20.1)
 
-Você joga como Sonic: corrida que acelera, corrida na água, sobe 1 bloco correndo e não toma dano de queda.
+Baixe o `.jar` em **Releases** e coloque na pasta `mods`.
 
-Baixe o `.jar` em **Releases** e coloque na pasta `mods` (precisa do Forge 1.20.1).
+| Habilidade | Como usar |
+|---|---|
+| Corrida | correr (acelera em 3 s); passa sobre a água e sobe 1 bloco |
+| Spin Dash | segurar **V** no chão e soltar (tecla trocável em Controles) |
+| Homing Attack | no ar, com a mira num inimigo, apertar pulo |
+| Stomp | no ar, apertar agachar |
+| Escalar parede | correr, pular de frente na parede e segurar para frente; pular de novo joga para trás |
 
-Modelo e texturas vêm do addon *Speed Demon*, de **esshh5568**.
+Modelos, texturas e sons vêm do addon *Speed Demon*, de **esshh5568**.
