@@ -1,23 +1,28 @@
 package com.motta.sonic;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.tags.DamageTypeTags;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/** Contador de aneis (some ao morrer). */
+/** Contador de aneis e aneis pelo mundo. */
 @Mod.EventBusSubscriber(modid = SonicMod.ID)
 public final class Rings {
     private static final String KEY = "sonicRings";
-    private static final String GRACE = "sonicRingGrace";
-    private static final int MAX_SPREAD = 32;
+    private static final int MAX_NATURAL = 45; // aneis soltos pelo mundo perto de cada jogador
+    private static final int LINE = 5;
 
     public static int get(Player player) {
         return player.getPersistentData().getInt(KEY);
@@ -38,30 +43,41 @@ public final class Rings {
                 ModSounds.RING.get(), SoundSource.PLAYERS, 0.5F, 1.0F);
     }
 
-    /** Levou golpe tendo aneis: espalha os aneis e nao perde vida. Devolve true se protegeu. */
-    static boolean protect(ServerPlayer player, DamageSource source) {
-        if (player.getAbilities().invulnerable || source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return false;
-        long now = player.level().getGameTime();
-        if (now < player.getPersistentData().getLong(GRACE)) return true; // piscando depois do golpe
-        // so golpes de mobs, projeteis e explosoes
-        if (source.getEntity() == null && !source.is(DamageTypeTags.IS_EXPLOSION)) return false;
-        int rings = get(player);
-        if (rings <= 0) return false;
+    /** Aneis nao se perdem com dano nem com a morte. */
+    @SubscribeEvent
+    public static void onClone(PlayerEvent.Clone event) {
+        event.getEntity().getPersistentData().putInt(KEY, get(event.getOriginal()));
+    }
 
-        player.getPersistentData().putLong(GRACE, now + 30);
-        int amount = Math.min(rings, MAX_SPREAD);
-        for (int i = 0; i < amount; i++) {
-            double angle = Math.PI * 2 * i / amount;
-            double speed = 0.25 + 0.15 * (i % 2);
-            RingEntity ring = new RingEntity(ModContent.RING.get(), player.level());
-            ring.setPos(player.getX(), player.getY() + 0.6, player.getZ());
-            ring.launch(new Vec3(Math.cos(angle) * speed, 0.3 + 0.15 * (i % 3), Math.sin(angle) * speed), 30);
-            player.level().addFreshEntity(ring);
+    /** Espalha fileiras de aneis pelo mundo, em volta dos jogadores. */
+    @SubscribeEvent
+    public static void onWorld(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)
+                || player.tickCount % 40 != 0 || player.isSpectator()) return;
+        ServerLevel level = player.serverLevel();
+        if (!level.dimensionType().hasSkyLight()) return; // so na superficie
+        AABB area = player.getBoundingBox().inflate(64, 96, 64);
+        if (level.getEntitiesOfClass(RingEntity.class, area, RingEntity::isNatural).size() >= MAX_NATURAL) return;
+
+        RandomSource random = player.getRandom();
+        double angle = random.nextDouble() * Math.PI * 2;
+        double distance = 16 + random.nextDouble() * 40;
+        double x = player.getX() + Math.cos(angle) * distance;
+        double z = player.getZ() + Math.sin(angle) * distance;
+        double direction = random.nextDouble() * Math.PI * 2;
+        int lastY = Integer.MIN_VALUE;
+        for (int i = 0; i < LINE; i++) {
+            int bx = Mth.floor(x + Math.cos(direction) * i * 2);
+            int bz = Mth.floor(z + Math.sin(direction) * i * 2);
+            if (!level.hasChunkAt(new BlockPos(bx, 0, bz))) return;
+            int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
+            if (lastY != Integer.MIN_VALUE && Math.abs(y - lastY) > 2) return;
+            lastY = y;
+            RingEntity ring = new RingEntity(ModContent.RING.get(), level);
+            ring.setPos(bx + 0.5, y + 0.3, bz + 0.5);
+            ring.setNatural();
+            level.addFreshEntity(ring);
         }
-        set(player, 0);
-        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                ModSounds.RING_SPREAD.get(), SoundSource.PLAYERS, 0.8F, 1.0F);
-        return true;
     }
 
     /** Monstros derrotados pelo jogador soltam de 1 a 3 aneis. */

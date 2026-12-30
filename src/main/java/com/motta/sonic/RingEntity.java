@@ -14,6 +14,7 @@ import net.minecraftforge.network.NetworkHooks;
 /** Anel parado (colocado) ou solto (caindo e quicando, some em 10 s). */
 public class RingEntity extends Entity {
     private boolean loose;
+    private boolean natural;
     private int delay;
     private int life;
 
@@ -27,10 +28,23 @@ public class RingEntity extends Entity {
         setDeltaMovement(motion);
     }
 
+    /** Anel que o proprio mundo criou: some depois de 5 minutos. */
+    public void setNatural() {
+        natural = true;
+    }
+
+    public boolean isNatural() {
+        return natural;
+    }
+
     @Override
     public void tick() {
         super.tick();
         if (level().isClientSide) return;
+        if (natural && ++life > 6000) {
+            discard();
+            return;
+        }
         if (loose) {
             Vec3 v = getDeltaMovement().add(0, -0.04, 0);
             setDeltaMovement(v);
@@ -60,12 +74,14 @@ public class RingEntity extends Entity {
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
         loose = tag.getBoolean("Loose");
+        natural = tag.getBoolean("Natural");
         life = tag.getInt("Life");
     }
 
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putBoolean("Loose", loose);
+        tag.putBoolean("Natural", natural);
         tag.putInt("Life", life);
     }
 

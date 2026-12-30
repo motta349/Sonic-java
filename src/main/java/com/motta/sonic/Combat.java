@@ -219,8 +219,7 @@ public final class Combat {
             return;
         }
         if (state.pose == Poses.HOMING && state.poseTime <= 100
-                || player.level().getGameTime() < state.safeUntil
-                || Rings.protect(player, event.getSource())) {
+                || player.level().getGameTime() < state.safeUntil) {
             event.setCanceled(true);
         }
     }

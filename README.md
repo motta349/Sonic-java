@@ -10,7 +10,7 @@ Baixe o `.jar` em **Releases** e coloque na pasta `mods`.
 | Stomp | no ar, apertar agachar |
 | Boost | segurar **K** |
 | Ligar/desligar água e parede | **G** e **J** |
-| Anéis | craftar com pepitas de ouro ou matar monstros; protegem de golpes |
+| Anéis | espalhados pelo mundo; enchem o boost |
 | Dash no ar | pular no ar sem mira em nenhum mob |
 | Escalar parede | correr, pular de frente na parede e segurar para frente; pular de novo joga para trás |
 
