@@ -159,13 +159,14 @@ public final class Combat {
             }
         }
 
-        if (player.tickCount % 3 == 0) {
+        // durante o homing a mira fica presa no alvo atual
+        if (player.tickCount % 3 == 0 && state.pose != Poses.HOMING) {
             // a mira so aparece no ar, como no addon
             int target = player.onGround() || player.isSpectator() || player.isPassenger()
-                    || state.pose == Poses.HOMING ? -1 : findTarget(player);
+                    ? -1 : findTarget(player);
             if (target != state.target) {
                 state.target = target;
-                if (state.pose != Poses.HOMING) Network.toPlayer(player, new Network.Target(target));
+                Network.toPlayer(player, new Network.Target(target));
             }
         }
     }

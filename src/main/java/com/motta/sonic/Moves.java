@@ -91,6 +91,9 @@ public final class Moves {
             if (player.onGround() || player.isInWater()) kickTicks = 0;
             return;
         }
+        if (jumpPressed && airTicks <= 1 && !player.isInWater()) {
+            player.playSound(ModSounds.JUMP.get(), 0.4F, 1.0F);
+        }
         boolean air = airTicks >= 2 && !player.isInWater() && !player.getAbilities().flying;
 
         if (Keys.SPINDASH.isDown() && player.onGround() && !player.isInWater()) {

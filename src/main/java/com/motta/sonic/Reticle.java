@@ -44,7 +44,6 @@ public final class Reticle {
 
         PoseStack pose = event.getPoseStack();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-        // "see through": a mira aparece por cima do mob
         RenderType type = RenderType.entityTranslucentEmissive(TEXTURE);
         VertexConsumer out = buffers.getBuffer(type);
 
@@ -52,7 +51,7 @@ public final class Reticle {
         pose.translate(at.x, at.y, at.z);
         pose.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
         // puxa um pouco para a camera para nao ficar dentro do mob
-        pose.translate(0, 0, target.getBbWidth() * 0.75F);
+        pose.translate(0, 0, -target.getBbWidth() * 0.75F);
         pose.scale(size, size, size);
 
         float gap = locked ? 0F : 8F;
