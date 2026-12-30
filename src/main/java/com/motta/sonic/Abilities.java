@@ -71,6 +71,12 @@ public final class Abilities {
         setModifier(player.getAttribute(ForgeMod.STEP_HEIGHT_ADDITION.get()), STEP_ID,
                 0.5, AttributeModifier.Operation.ADDITION);
 
+        // correr na lava pega fogo; sem resistencia ao fogo, queima depois de 1 s e afunda
+        if (!client && !player.isCreative() && !player.isSpectator() && player.getRemainingFireTicks() <= 0) {
+            FluidState under = liquidUnder(player);
+            if (under != null && under.is(FluidTags.LAVA)) player.setRemainingFireTicks(119);
+        }
+
         if (player.isSwimming()) player.setSwimming(false);
         if (!client) player.getFoodData().setFoodLevel(20); // nunca para de correr por fome
         if (!local || Poses.waterRun) waterRun(player, local);
@@ -85,7 +91,7 @@ public final class Abilities {
         BlockPos pos = BlockPos.containing(player.getX(), player.getY() - 0.4, player.getZ());
         FluidState fluid = player.level().getFluidState(pos);
         boolean lava = fluid.is(FluidTags.LAVA);
-        if (!fluid.is(FluidTags.WATER) && !lava || !player.level().getFluidState(pos.above()).isEmpty()) return;
+        if (fluid.isEmpty() || !player.level().getFluidState(pos.above()).isEmpty()) return; // qualquer liquido
         if (lava && move && Poses.noLava > 0) return; // levou dano: afunda
 
         double target = pos.getY() + WATER_HEIGHT;
@@ -105,6 +111,15 @@ public final class Abilities {
             player.setOnGround(true);
             runningOnWater(player, v, lava);
         }
+    }
+
+    /** O liquido em cuja superficie o jogador esta, ou null. */
+    static FluidState liquidUnder(Player player) {
+        BlockPos pos = BlockPos.containing(player.getX(), player.getY() - 0.4, player.getZ());
+        FluidState fluid = player.level().getFluidState(pos);
+        double height = player.getY() - pos.getY();
+        return fluid.isEmpty() || !player.level().getFluidState(pos.above()).isEmpty()
+                || height < 0.7 || height > 1.3 ? null : fluid;
     }
 
     private static boolean isDashing(Player player, boolean client) {

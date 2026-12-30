@@ -284,7 +284,8 @@ public final class SonicRenderer {
                 case 3 -> Anims.attack4(bones, c);
                 default -> Anims.attack(bones, c);
             }
-        } else if (state.id() == Poses.CLIMB || speed > 0.75) {
+        } else if (state.id() == Poses.CLIMB || speed > 0.75
+                || speed > 0.03 && Abilities.liquidUnder(player) != null) { // no liquido: bracos para tras
             Anims.run(bones, c);
         } else if (speed > 0.42) {
             c.t = time * 1.4F;

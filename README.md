@@ -4,7 +4,7 @@ Baixe o `.jar` em **Releases** e coloque na pasta `mods`.
 
 | Habilidade | Como usar |
 |---|---|
-| Corrida | correr (acelera em 5 s); passa sobre água e lava (dano faz afundar na lava) e sobe 1 bloco |
+| Corrida | correr (acelera em 5 s); passa sobre qualquer líquido (na lava pega fogo; sem resistência ao fogo, afunda) e sobe 1 bloco |
 | Spin Dash | segurar **V** no chão e soltar (tecla trocável em Controles) |
 | Homing Attack | no ar, com a mira num inimigo, apertar pulo |
 | Stomp | no ar, apertar agachar |
