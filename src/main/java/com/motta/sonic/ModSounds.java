@@ -18,6 +18,10 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> STOMP = sound("stomp");
     public static final RegistryObject<SoundEvent> JUMP = sound("jump_ball");
 
+    public static final RegistryObject<SoundEvent> RING = sound("ring");
+    public static final RegistryObject<SoundEvent> RING_SPREAD = sound("ring_spread");
+    public static final RegistryObject<SoundEvent> BOOST = sound("boost");
+
     private static RegistryObject<SoundEvent> sound(String name) {
         return SOUNDS.register(name,
                 () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(SonicMod.ID, name)));

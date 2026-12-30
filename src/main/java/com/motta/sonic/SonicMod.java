@@ -11,6 +11,7 @@ public class SonicMod {
     public SonicMod() {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         ModSounds.SOUNDS.register(bus);
+        ModContent.register(bus);
         Network.register();
     }
 }

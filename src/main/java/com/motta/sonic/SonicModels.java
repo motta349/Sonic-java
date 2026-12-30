@@ -128,4 +128,12 @@ public final class SonicModels {
         PartDefinition b13 = b12.addOrReplaceChild("leftItem", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 3F, 0F, 0F, 0F, 0F));
         return LayerDefinition.create(mesh, 64, 64);
     }
+
+    public static LayerDefinition ring() {
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition top = mesh.getRoot();
+        PartDefinition b0 = top.addOrReplaceChild("root", CubeListBuilder.create(), PartPose.offsetAndRotation(0F, 24F, 0F, 0F, 0F, 0F));
+        PartDefinition b1 = b0.addOrReplaceChild("ring", CubeListBuilder.create().texOffs(0, 0).mirror(false).addBox(-4F, 2F, -1F, 8F, 2F, 2F).texOffs(0, 4).mirror(false).addBox(-4F, -4F, -1F, 8F, 2F, 2F).texOffs(0, 8).mirror(false).addBox(-4F, -2F, -1F, 2F, 4F, 2F).texOffs(8, 8).mirror(false).addBox(2F, -2F, -1F, 2F, 4F, 2F), PartPose.offsetAndRotation(0F, -10F, 0F, 0F, 0F, 0F));
+        return LayerDefinition.create(mesh, 32, 32);
+    }
 }

@@ -5,7 +5,7 @@ import java.util.Map;
 
 /** Estado visual guardado no cliente (nao usa classes exclusivas do cliente). */
 public final class Poses {
-    public static final int NONE = 0, CHARGE = 1, DASH = 2, HOMING = 3, STOMP = 4, CLIMB = 5, AIRDASH = 6, SOMERSAULT = 7;
+    public static final int NONE = 0, CHARGE = 1, DASH = 2, HOMING = 3, STOMP = 4, CLIMB = 5, AIRDASH = 6, SOMERSAULT = 7, BOOST = 8;
 
     public record Pose(int id, float yaw, float lean, long start) {
         /** Segundos desde que a pose comecou. */
@@ -16,6 +16,32 @@ public final class Poses {
 
     private static final Map<Integer, Pose> POSES = new HashMap<>();
     public static int target = -1;
+    // so no cliente
+    public static int rings;
+    public static float energy = 1F;
+    public static boolean waterRun = true, wallRun = true;
+
+    public record Punch(int combo, long start) {
+        public float seconds() {
+            return (System.currentTimeMillis() - start) / 1000F;
+        }
+    }
+
+    private static final Map<Integer, Punch> PUNCHES = new HashMap<>();
+
+    public static void punch(int entityId, int combo) {
+        PUNCHES.put(entityId, new Punch(combo, System.currentTimeMillis()));
+    }
+
+    public static Punch getPunch(int entityId) {
+        Punch punch = PUNCHES.get(entityId);
+        return punch != null && punch.seconds() < 0.45F ? punch : null;
+    }
+
+    public static void setRings(int count) {
+        if (count > rings) energy = Math.min(1F, energy + (count - rings) * 0.1F); // anel enche o boost
+        rings = count;
+    }
 
     public static void set(int entityId, int pose, float yaw, float lean) {
         if (pose == NONE) POSES.remove(entityId);
@@ -36,6 +62,9 @@ public final class Poses {
 
     public static void clear() {
         POSES.clear();
+        PUNCHES.clear();
+        rings = 0;
+        energy = 1F;
         target = -1;
     }
 }

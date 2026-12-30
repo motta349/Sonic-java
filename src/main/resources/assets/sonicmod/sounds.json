@@ -34,5 +34,20 @@
     "sounds": [
       "sonicmod:jump_ball"
     ]
+  },
+  "ring": {
+    "sounds": [
+      "sonicmod:ring"
+    ]
+  },
+  "ring_spread": {
+    "sounds": [
+      "sonicmod:ring_spread"
+    ]
+  },
+  "boost": {
+    "sounds": [
+      "sonicmod:boost"
+    ]
   }
 }

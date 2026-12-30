@@ -14,7 +14,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class Network {
-    private static final String VERSION = "3";
+    private static final String VERSION = "4";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(SonicMod.ID, "main"), () -> VERSION, VERSION::equals, VERSION::equals);
 
@@ -29,7 +29,21 @@ public final class Network {
     /** Servidor -> cliente: alvo do homing attack (-1 = nenhum). */
     public record Target(int entityId) {}
 
+    /** Servidor -> cliente: soco numa entidade. */
+    public record Punch(int playerId, int combo) {}
+
+    /** Servidor -> cliente: quantos aneis voce tem. */
+    public record RingCount(int count) {}
+
     public static void register() {
+        CHANNEL.registerMessage(3, Punch.class,
+                (m, b) -> { b.writeVarInt(m.playerId()); b.writeVarInt(m.combo()); },
+                b -> new Punch(b.readVarInt(), b.readVarInt()),
+                (m, c) -> onClient(c, () -> Poses.punch(m.playerId(), m.combo())));
+        CHANNEL.registerMessage(4, RingCount.class,
+                (m, b) -> b.writeVarInt(m.count()),
+                b -> new RingCount(b.readVarInt()),
+                (m, c) -> onClient(c, () -> Poses.setRings(m.count())));
         CHANNEL.registerMessage(0, Action.class,
                 (m, b) -> { b.writeVarInt(m.type()); b.writeInt(m.value()); },
                 b -> new Action(b.readVarInt(), b.readInt()),
@@ -61,6 +75,10 @@ public final class Network {
 
     public static void toTracking(Player player, Object message) {
         CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> player), message);
+    }
+
+    public static void toAll(Player player, Object message) {
+        CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player), message);
     }
 
     public static void toPlayer(ServerPlayer player, Object message) {

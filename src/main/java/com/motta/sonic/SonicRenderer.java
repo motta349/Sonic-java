@@ -20,6 +20,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
@@ -38,6 +39,8 @@ public final class SonicRenderer {
     private static final float DEG = (float) Math.PI / 180F;
 
     private static final ResourceLocation DASH_SKIN = new ResourceLocation(SonicMod.ID, "textures/entity/sonic_dash.png");
+
+    private static final ResourceLocation BOOST_SKIN = new ResourceLocation(SonicMod.ID, "textures/entity/boost.png");
 
     private static ModelPart sonic;
     private static ModelPart ball;
@@ -62,7 +65,7 @@ public final class SonicRenderer {
     @SubscribeEvent
     public static void onRenderPlayer(RenderPlayerEvent.Pre event) {
         Player player = event.getEntity();
-        if (player.isSpectator() || player.isInvisible() || player.isSleeping()) return;
+        if (player.isSpectator() || player.isInvisible()) return;
         load();
         event.setCanceled(true);
 
@@ -75,8 +78,11 @@ public final class SonicRenderer {
         boolean climbing = state.id() == Poses.CLIMB;
         boolean airDash = state.id() == Poses.AIRDASH;
         boolean somersault = state.id() == Poses.SOMERSAULT;
-        boolean inBall = !climbing && !airDash && !somersault && (state.id() != Poses.NONE
-                || !player.onGround() && !player.isInWater() && !player.getAbilities().flying
+        boolean boosting = state.id() == Poses.BOOST;
+        boolean sleeping = player.isSleeping() && player.getBedOrientation() != null;
+        Poses.Punch punch = Poses.getPunch(player.getId());
+        boolean inBall = !climbing && !airDash && !somersault && !boosting && !sleeping && punch == null && (state.id() != Poses.NONE
+                || !player.onGround() && !player.getAbilities().flying
                 && !player.isPassenger() && Math.abs(player.getY() - player.yo) > 0.01);
         if (climbing) {
             bodyYaw = state.yaw();
@@ -85,6 +91,13 @@ public final class SonicRenderer {
         }
 
         pose.pushPose();
+        if (sleeping) { // deitado no colchao, cabeca para a cabeceira
+            Direction bed = player.getBedOrientation();
+            bodyYaw = bed.toYRot() - 90F;
+            headYaw = 0F;
+            pitch = 0F;
+            pose.translate(-bed.getStepX() * 0.5F, -0.1F, -bed.getStepZ() * 0.5F);
+        }
         pose.mulPose(Axis.YP.rotationDegrees(180F - bodyYaw));
         if (climbing) { // pes na parede, corpo para fora
             pose.translate(0F, 0.9F, -0.3F);
@@ -98,15 +111,16 @@ public final class SonicRenderer {
         if (inBall) {
             poseBall(state.id(), player.tickCount + partial);
         } else {
-            animate(player, partial, headYaw, pitch, climbing);
-            if (airDash) poseAnimation(state.seconds(), false);
-            if (somersault) poseAnimation(state.seconds(), true);
+            sonic.getAllParts().forEach(ModelPart::resetPose);
+            showParts(player);
+            animate(player, state, punch, partial, headYaw, pitch);
         }
         VertexConsumer buffer = event.getMultiBufferSource()
                 .getBuffer(RenderType.entityCutoutNoCull(inBall ? BALL_SKIN : SKIN));
         int light = event.getPackedLight();
         int overlay = LivingEntityRenderer.getOverlayCoords(player, 0F);
         model.render(pose, buffer, light, overlay, 1F, 1F, 1F, 1F);
+        if (boosting) renderBoost(player.tickCount, pose, event.getMultiBufferSource());
         if (airDash) renderDashEffect(state.seconds(), pose, event.getMultiBufferSource());
         if (!inBall) {
             SonicArmor.render(player, sonic, pose, event.getMultiBufferSource(), light, overlay);
@@ -134,11 +148,13 @@ public final class SonicRenderer {
         shell.getChild("spinball").xRot = time * 72F * DEG; // animation.ball.spin
     }
 
-    private static void poseAnimation(float seconds, boolean somersault) {
-        sonic.getAllParts().forEach(ModelPart::resetPose);
-        ModelPart full = part(sonic, "sonic", "root", "full");
+    /** Ossos do modelo pelo nome, para aplicar as animacoes do addon. */
+    private static Map<String, ModelPart> bones() {
+        ModelPart root = part(sonic, "sonic", "root");
+        ModelPart full = root.getChild("full");
         ModelPart pelvis = full.getChild("pelvis");
         Map<String, ModelPart> bones = new HashMap<>();
+        bones.put("root", root);
         bones.put("full", full);
         bones.put("pelvis", pelvis);
         bones.put("skull", pelvis.getChild("skull"));
@@ -149,8 +165,20 @@ public final class SonicRenderer {
             bones.put("leg_" + side, full.getChild("leg_" + side));
             bones.put("foot_" + side, part(full, "leg_" + side, "foot_" + side));
         }
-        if (somersault) SomersaultAnim.apply(bones, Math.min(seconds, 0.8333F));
-        else DashAnim.apply(bones, Math.min(seconds, 0.7083F));
+        return bones;
+    }
+
+    /** Aura do boost. */
+    private static void renderBoost(int tick, PoseStack pose, MultiBufferSource buffers) {
+        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucent(BOOST_SKIN));
+        Matrix4f m = pose.last().pose();
+        Matrix3f n = pose.last().normal();
+        for (float[] quad : BoostAura.FRAMES[tick % BoostAura.FRAMES.length]) {
+            for (int i = 0; i < 4; i++) {
+                vertex(out, m, n, quad[i * 5], 1.501F - quad[i * 5 + 1], quad[i * 5 + 2],
+                        quad[i * 5 + 3], quad[i * 5 + 4]);
+            }
+        }
     }
 
     /** O efeito do dash do addon: 16 quadros de 32x32 lado a lado. */
@@ -198,57 +226,67 @@ public final class SonicRenderer {
         pose.popPose();
     }
 
-    private static void animate(Player player, float partial, float headYaw, float pitch, boolean climbing) {
-        sonic.getAllParts().forEach(ModelPart::resetPose);
-        // chapeu e costas somem quando tem armadura por cima; o mesmo para os sapatos
+    /** Chapeu e costas somem com armadura por cima; o mesmo para os sapatos. */
+    private static void showParts(Player player) {
         ModelPart body = part(sonic, "sonic", "root", "full");
         boolean boots = SonicArmor.wears(player, EquipmentSlot.FEET);
         part(body, "leg_left", "foot_left").visible = !boots;
         part(body, "leg_right", "foot_right").visible = !boots;
         part(body, "pelvis", "skull", "hat").visible = !SonicArmor.wears(player, EquipmentSlot.HEAD);
         part(body, "pelvis", "chest", "back").visible = !SonicArmor.wears(player, EquipmentSlot.CHEST);
-        ModelPart pelvis = part(sonic, "sonic", "root", "full", "pelvis");
-        ModelPart head = pelvis.getChild("skull");
-        ModelPart armL = pelvis.getChild("arm_left");
-        ModelPart armR = pelvis.getChild("arm_right");
-        ModelPart full = part(sonic, "sonic", "root", "full");
-        ModelPart legL = full.getChild("leg_left");
-        ModelPart legR = full.getChild("leg_right");
+    }
 
-        float pos = player.walkAnimation.position(partial);
-        float amount = Math.min(1F, player.walkAnimation.speed(partial));
-        boolean running = climbing || player.isSprinting() && amount > 0.5F;
+    /** Escolhe a animacao do addon conforme o que o jogador esta fazendo. */
+    private static void animate(Player player, Poses.Pose state, Poses.Punch punch, float partial,
+                                float headYaw, float pitch) {
+        Map<String, ModelPart> bones = bones();
+        double speed = Math.hypot(player.getX() - player.xo, player.getZ() - player.zo);
+        float time = (player.tickCount + partial) / 20F;
+        float turn = Mth.clamp(Mth.wrapDegrees(player.yBodyRot - player.yBodyRotO) * 20F, -700F, 700F);
+        Anims.Context c = new Anims.Context(time, pitch, headYaw, turn, (float) speed * 20F);
 
-        head.yRot = headYaw * DEG;
-        head.xRot = pitch * DEG;
-
-        if (running) {
-            float cycle = (player.tickCount + partial) * 1.6F;
-            float lean = 30F * DEG;
-            pelvis.xRot = lean;
-            head.xRot -= lean;
-            // bracos jogados para tras, como no addon
-            armL.xRot = 80F * DEG;
-            armL.yRot = 40F * DEG;
-            armR.xRot = 80F * DEG;
-            armR.yRot = -40F * DEG;
-            legL.xRot = Mth.cos(cycle) * 1.3F;
-            legR.xRot = Mth.cos(cycle + (float) Math.PI) * 1.3F;
-        } else {
-            float swing = Mth.cos(pos * 0.6662F) * amount;
-            legL.xRot = -swing * 1.2F;
-            legR.xRot = swing * 1.2F;
-            armL.xRot = swing;
-            armR.xRot = -swing;
-            armL.zRot = -0.12F;
-            armR.zRot = 0.12F;
+        if (player.isSleeping()) {
+            c.t = player.getSleepTimer() > 0 && player.getSleepTimer() < 13 ? player.getSleepTimer() / 20F : 1F;
+            Anims.laying(bones, c);
+            return;
         }
-        if (player.attackAnim > 0F) {
-            armR.xRot -= Mth.sin(Mth.sqrt(player.getAttackAnim(partial)) * (float) Math.PI) * 1.6F;
+        if (state.id() == Poses.AIRDASH) {
+            c.t = state.seconds();
+            Anims.jumpdash(bones, c);
+        } else if (state.id() == Poses.SOMERSAULT) {
+            c.t = state.seconds();
+            Anims.somersault(bones, c);
+        } else if (state.id() == Poses.BOOST) {
+            Anims.boost(bones, c);
+        } else if (player.isPassenger()) {
+            Anims.riding(bones, c);
+        } else if (punch != null) {
+            c.t = punch.seconds();
+            switch (punch.combo()) {
+                case 1 -> Anims.attack2(bones, c);
+                case 2 -> Anims.attack3(bones, c);
+                case 3 -> Anims.attack4(bones, c);
+                default -> Anims.attack(bones, c);
+            }
+        } else if (state.id() == Poses.CLIMB || speed > 0.75) {
+            Anims.run(bones, c);
+        } else if (speed > 0.42) {
+            c.t = time * 1.4F;
+            Anims.jog(bones, c);
+        } else if (speed > 0.03) {
+            c.t = time * 1.2F;
+            Anims.walk(bones, c);
+        } else {
+            Anims.idle(bones, c);
+        }
+        // braco balancando ao quebrar blocos
+        if (punch == null && player.attackAnim > 0F) {
+            bones.get("arm_right").xRot -=
+                    Mth.sin(Mth.sqrt(player.getAttackAnim(partial)) * (float) Math.PI) * 1.6F;
         }
         if (player.isCrouching()) {
-            pelvis.xRot = 0.45F;
-            head.xRot -= 0.45F;
+            bones.get("pelvis").xRot += 0.45F;
+            bones.get("skull").xRot -= 0.45F;
         }
     }
 

@@ -1,4 +1,9 @@
 {
   "key.categories.sonicmod": "Sonic",
-  "key.sonicmod.spindash": "Spin Dash (segure para carregar)"
+  "key.sonicmod.spindash": "Spin Dash (segure para carregar)",
+  "key.sonicmod.boost": "Boost (segure)",
+  "item.sonicmod.ring": "Anel",
+  "entity.sonicmod.ring": "Anel",
+  "key.sonicmod.water": "Liga/desliga correr na água",
+  "key.sonicmod.wall": "Liga/desliga correr na parede"
 }

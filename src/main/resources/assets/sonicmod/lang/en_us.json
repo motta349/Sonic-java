@@ -1,4 +1,9 @@
 {
   "key.categories.sonicmod": "Sonic",
-  "key.sonicmod.spindash": "Spin Dash (hold to charge)"
+  "key.sonicmod.spindash": "Spin Dash (hold to charge)",
+  "key.sonicmod.boost": "Boost (hold)",
+  "item.sonicmod.ring": "Ring",
+  "entity.sonicmod.ring": "Ring",
+  "key.sonicmod.water": "Toggle water running",
+  "key.sonicmod.wall": "Toggle wall running"
 }

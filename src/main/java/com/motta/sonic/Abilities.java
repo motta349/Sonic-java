@@ -34,9 +34,9 @@ public final class Abilities {
 
     private static final UUID PUNCH_ID = UUID.fromString("0f7c2d11-8a53-4a0e-9d0b-7c2a9e4b1c33");
     private static final double PUNCH_BONUS = 3.0;  // soco de mao vazia: 1 + 3 = 4 de dano
-    private static final double BASE_BONUS = 0.2;   // velocidade extra sempre
-    private static final double RUN_BONUS = 1.8;    // extra com a corrida no maximo
-    private static final int RAMP_TICKS = 60;       // 3 segundos ate o maximo
+    private static final double BASE_BONUS = 0.1;   // velocidade extra sempre
+    private static final double RUN_BONUS = 2.8;    // extra com a corrida no maximo
+    private static final int RAMP_TICKS = 100;      // 5 segundos ate o maximo
     private static final double WATER_HEIGHT = 0.9;  // pes na superficie (a agua vai ate 0.89) // altura dos pes a partir do bloco de agua
 
     // uma entrada para o cliente e outra para o servidor
@@ -64,7 +64,8 @@ public final class Abilities {
         if (player.isSwimming()) player.setSwimming(false);
         if (!client) player.getFoodData().setFoodLevel(20); // nunca para de correr por fome
         // o movimento do jogador e calculado no cliente dele
-        waterRun(player, client && player.isLocalPlayer());
+        boolean local = client && player.isLocalPlayer();
+        if (!local || Poses.waterRun) waterRun(player, local);
     }
 
     private static void waterRun(Player player, boolean move) {
@@ -93,7 +94,8 @@ public final class Abilities {
     }
 
     private static boolean isDashing(Player player, boolean client) {
-        return client && Poses.get(player.getId()).id() == Poses.DASH;
+        int pose = client ? Poses.get(player.getId()).id() : Poses.NONE;
+        return pose == Poses.DASH || pose == Poses.BOOST;
     }
 
     private static void setModifier(AttributeInstance attribute, UUID id, double amount,

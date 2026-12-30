@@ -36,7 +36,7 @@ import net.minecraftforge.fml.common.Mod;
 public final class Combat {
     private static final double RANGE = 10.0;
     private static final float HOMING_DAMAGE = 6F, DRAGON_DAMAGE = 10F;
-    private static final float DASH_DAMAGE = 5F, STOMP_DAMAGE = 8F;
+    private static final float DASH_DAMAGE = 5F, BOOST_DAMAGE = 10F, STOMP_DAMAGE = 8F;
     private static final int HOSTILE_TICKS = 600;
 
     private static final class State {
@@ -46,6 +46,8 @@ public final class Combat {
         int poseTime;
         int target = -1;
         long safeUntil;
+        int combo;
+        long lastPunch;
     }
 
     private static final Map<UUID, State> STATES = new HashMap<>();
@@ -72,6 +74,7 @@ public final class Combat {
                     state.poseTime = 0;
                     if (pose == Poses.CHARGE) play(player, ModSounds.SPINDASH.get());
                     if (pose == Poses.DASH) play(player, ModSounds.SPIN.get());
+                    if (pose == Poses.BOOST) play(player, ModSounds.BOOST.get());
                     if (pose == Poses.HOMING || pose == Poses.AIRDASH) play(player, ModSounds.HOMING.get());
                 }
                 state.yaw = ((action.value() >> 4) & 511) - 180F;
@@ -132,7 +135,8 @@ public final class Combat {
 
     private static int findTarget(ServerPlayer player) {
         Vec3 eye = player.getEyePosition();
-        Vec3 look = player.getLookAngle();
+        // so vale o que esta na frente do jogador
+        Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
         int best = -1;
         double bestScore = Double.MAX_VALUE;
         AABB area = player.getBoundingBox().inflate(RANGE);
@@ -140,8 +144,8 @@ public final class Combat {
             Vec3 to = e.getBoundingBox().getCenter().subtract(eye);
             double distance = to.length();
             if (distance > RANGE || !player.hasLineOfSight(e)) continue;
-            double dot = to.normalize().dot(look);
-            if (dot < 0.2 && distance > 4) continue; // muito fora da visao
+            double dot = new Vec3(to.x, 0, to.z).normalize().dot(look);
+            if (dot < 0.25) continue; // atras ou muito de lado
             double score = distance * (2.0 - dot);
             if (score < bestScore) {
                 bestScore = score;
@@ -178,6 +182,17 @@ public final class Combat {
         }
 
         // durante o homing a mira fica presa no alvo atual
+        if (state.pose == Poses.BOOST) {
+            player.resetFallDistance();
+            for (LivingEntity target : player.level().getEntitiesOfClass(LivingEntity.class,
+                    player.getBoundingBox().inflate(1.5, 0.5, 1.5), e -> canHit(player, e))) {
+                if (target.invulnerableTime <= 0
+                        && target.hurt(player.damageSources().playerAttack(player), BOOST_DAMAGE)) {
+                    target.knockback(1.6, player.getX() - target.getX(), player.getZ() - target.getZ());
+                }
+            }
+        }
+
         if (player.tickCount % 3 == 0 && state.pose != Poses.HOMING) {
             // a mira so aparece no ar, como no addon
             int target = player.onGround() || player.isSpectator() || player.isPassenger()
@@ -204,7 +219,8 @@ public final class Combat {
             return;
         }
         if (state.pose == Poses.HOMING && state.poseTime <= 100
-                || player.level().getGameTime() < state.safeUntil) {
+                || player.level().getGameTime() < state.safeUntil
+                || Rings.protect(player, event.getSource())) {
             event.setCanceled(true);
         }
     }
@@ -222,6 +238,12 @@ public final class Combat {
     public static void onAttack(AttackEntityEvent event) {
         if (event.getEntity() instanceof ServerPlayer player && event.getTarget() instanceof LivingEntity) {
             play(player, ModSounds.PUNCH.get());
+            // sequencia de socos do addon
+            State state = state(player);
+            long now = player.level().getGameTime();
+            state.combo = now - state.lastPunch > 25 ? 0 : (state.combo + 1) % 4;
+            state.lastPunch = now;
+            Network.toAll(player, new Network.Punch(player.getId(), state.combo));
         }
     }
 

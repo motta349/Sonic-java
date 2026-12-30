@@ -28,6 +28,7 @@ public final class Moves {
     private static final int JUMP_HOLD = 5, SOMERSAULT_TIME = 17;
     private static int jumpHold, waterHold;
     private static float lean;
+    private static final double BOOST_SPEED = 1.8;
 
     private static int pose = Poses.NONE;
     private static int ticks, charge, dashTime, airTicks, recentRun, kickTicks, blocked, targetSeen = -1;
@@ -82,6 +83,12 @@ public final class Moves {
         }
 
         ticks++;
+        toggles(player);
+        if (pose != Poses.BOOST) Poses.energy = Math.min(1F, Poses.energy + 1F / 800F);
+        if (Keys.BOOST.isDown() && Poses.energy > 0.05F
+                && (pose == Poses.NONE || pose == Poses.AIRDASH || pose == Poses.SOMERSAULT)) {
+            set(player, Poses.BOOST);
+        }
         highJump(player, jump, wasGrounded);
         water(player, jump, jumpPressed);
         switch (pose) {
@@ -91,6 +98,7 @@ public final class Moves {
             case Poses.STOMP -> stomp(player);
             case Poses.CLIMB -> climb(player, jumpPressed, sneakPressed);
             case Poses.AIRDASH -> airDash(player, sneakPressed);
+            case Poses.BOOST -> boost(player, jumpPressed, sneakPressed);
             case Poses.SOMERSAULT -> somersault(player, jumpPressed, sneakPressed);
             default -> idle(player, jumpPressed, sneakPressed);
         }
@@ -121,7 +129,8 @@ public final class Moves {
             set(player, Poses.AIRDASH);
         } else if (sneakPressed && air) {
             set(player, Poses.STOMP);
-        } else if (air && recentRun > 0 && player.input.forwardImpulse > 0 && player.horizontalCollision) {
+        } else if (air && Poses.wallRun && recentRun > 0 && player.input.forwardImpulse > 0
+                && player.horizontalCollision) {
             startClimb(player);
         }
     }
@@ -138,6 +147,44 @@ public final class Moves {
         } else if (ticks <= AIR_DASH_PUSH) {
             Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
             player.setDeltaMovement(look.x * AIR_DASH_SPEED, 0.05, look.z * AIR_DASH_SPEED);
+            send(player);
+        }
+    }
+
+    private static void toggles(LocalPlayer player) {
+        while (Keys.WATER.consumeClick()) {
+            Poses.waterRun = !Poses.waterRun;
+            say(player, "Correr na agua: " + (Poses.waterRun ? "ligado" : "desligado"));
+        }
+        while (Keys.WALL.consumeClick()) {
+            Poses.wallRun = !Poses.wallRun;
+            say(player, "Correr na parede: " + (Poses.wallRun ? "ligado" : "desligado"));
+        }
+    }
+
+    private static void say(LocalPlayer player, String text) {
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal(text), true);
+    }
+
+    private static void boost(LocalPlayer player, boolean jumpPressed, boolean sneakPressed) {
+        Poses.energy = Math.max(0F, Poses.energy - 1F / 140F); // 7 segundos com a barra cheia
+        recentRun = 20;
+        boolean air = airTicks >= 2 && !player.isInWater();
+        if (!Keys.BOOST.isDown() || Poses.energy <= 0F) {
+            set(player, Poses.NONE);
+        } else if (jumpPressed && air && target(player) != null) {
+            homingTarget = target(player);
+            blocked = 0;
+            set(player, Poses.HOMING);
+        } else if (sneakPressed && air) {
+            set(player, Poses.STOMP);
+        } else if (air && Poses.wallRun && player.horizontalCollision) {
+            startClimb(player);
+        } else {
+            Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
+            // no ar o boost segura a altura por meio segundo
+            double y = air && ticks <= 10 ? 0.02 : player.getDeltaMovement().y;
+            player.setDeltaMovement(look.x * BOOST_SPEED, y, look.z * BOOST_SPEED);
             send(player);
         }
     }
@@ -202,7 +249,7 @@ public final class Moves {
             jumpHold = JUMP_HOLD;
         }
         if (jumpHold <= 0) return;
-        if (!jump || player.onGround() || pose != Poses.NONE && pose != Poses.SOMERSAULT) {
+        if (!jump || player.onGround() || pose != Poses.NONE && pose != Poses.SOMERSAULT && pose != Poses.BOOST) {
             jumpHold = 0;
             return;
         }
@@ -214,7 +261,7 @@ public final class Moves {
     /** Como no addon: nao nada, afunda, corre e pula no fundo. */
     private static void water(LocalPlayer player, boolean jump, boolean jumpPressed) {
         if (!player.isInWater() || player.getAbilities().flying
-                || pose != Poses.NONE && pose != Poses.DASH) {
+                || pose != Poses.NONE && pose != Poses.DASH && pose != Poses.BOOST) {
             waterHold = 0;
             return;
         }
@@ -295,7 +342,9 @@ public final class Moves {
     private static void climb(LocalPlayer player, boolean jumpPressed, boolean sneakPressed) {
         float up = player.input.forwardImpulse;
         float side = player.input.leftImpulse; // A/D viram na parede
-        if (jumpPressed && ticks > 2) { // pulo na parede: joga uns 3 blocos para longe
+        if (!Poses.wallRun) {
+            set(player, Poses.NONE);
+        } else if (jumpPressed && ticks > 2) { // pulo na parede: joga uns 3 blocos para longe
             kickTicks = KICK_TICKS;
             player.setDeltaMovement(-wall.getStepX() * KICK_SPEED, 0.42, -wall.getStepZ() * KICK_SPEED);
             player.playSound(ModSounds.JUMP.get(), 0.6F, 1.0F);
