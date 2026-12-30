@@ -14,7 +14,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class Network {
-    private static final String VERSION = "2";
+    private static final String VERSION = "3";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(SonicMod.ID, "main"), () -> VERSION, VERSION::equals, VERSION::equals);
 
@@ -24,7 +24,7 @@ public final class Network {
     }
 
     /** Servidor -> cliente: pose de um jogador. */
-    public record PoseSync(int playerId, int pose, float yaw) {}
+    public record PoseSync(int playerId, int pose, float yaw, float lean) {}
 
     /** Servidor -> cliente: alvo do homing attack (-1 = nenhum). */
     public record Target(int entityId) {}
@@ -35,9 +35,9 @@ public final class Network {
                 b -> new Action(b.readVarInt(), b.readInt()),
                 Network::onAction);
         CHANNEL.registerMessage(1, PoseSync.class,
-                (m, b) -> { b.writeVarInt(m.playerId()); b.writeVarInt(m.pose()); b.writeFloat(m.yaw()); },
-                (FriendlyByteBuf b) -> new PoseSync(b.readVarInt(), b.readVarInt(), b.readFloat()),
-                (m, c) -> onClient(c, () -> Poses.set(m.playerId(), m.pose(), m.yaw())));
+                (m, b) -> { b.writeVarInt(m.playerId()); b.writeVarInt(m.pose()); b.writeFloat(m.yaw()); b.writeFloat(m.lean()); },
+                (FriendlyByteBuf b) -> new PoseSync(b.readVarInt(), b.readVarInt(), b.readFloat(), b.readFloat()),
+                (m, c) -> onClient(c, () -> Poses.set(m.playerId(), m.pose(), m.yaw(), m.lean())));
         CHANNEL.registerMessage(2, Target.class,
                 (m, b) -> b.writeInt(m.entityId()),
                 b -> new Target(b.readInt()),

@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'com.motta.sonic'
-version = '1.2.0'
+version = '1.3.0'
 base { archivesName = 'sonicmod-1.20.1' }
 java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }
 

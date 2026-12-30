@@ -5,6 +5,10 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
@@ -33,7 +37,7 @@ public final class Abilities {
     private static final double BASE_BONUS = 0.2;   // velocidade extra sempre
     private static final double RUN_BONUS = 1.8;    // extra com a corrida no maximo
     private static final int RAMP_TICKS = 60;       // 3 segundos ate o maximo
-    private static final double WATER_HEIGHT = 1.11; // acima da vitoria-regia (1.094) // altura dos pes a partir do bloco de agua
+    private static final double WATER_HEIGHT = 0.9;  // pes na superficie (a agua vai ate 0.89) // altura dos pes a partir do bloco de agua
 
     // uma entrada para o cliente e outra para o servidor
     private static final Map<String, Integer> charge = new ConcurrentHashMap<>();
@@ -57,6 +61,7 @@ public final class Abilities {
         setModifier(player.getAttribute(ForgeMod.STEP_HEIGHT_ADDITION.get()), STEP_ID,
                 0.5, AttributeModifier.Operation.ADDITION);
 
+        if (player.isSwimming()) player.setSwimming(false);
         if (!client) player.getFoodData().setFoodLevel(20); // nunca para de correr por fome
         // o movimento do jogador e calculado no cliente dele
         waterRun(player, client && player.isLocalPlayer());
@@ -73,13 +78,17 @@ public final class Abilities {
         if (!fluid.is(FluidTags.WATER) || !player.level().getFluidState(pos.above()).isEmpty()) return;
 
         double target = pos.getY() + WATER_HEIGHT;
-        if (player.getY() > target + 0.35) return;
+        // vitoria-regia e afins: pisa em cima em vez de agarrar
+        VoxelShape above = player.level().getBlockState(pos.above()).getCollisionShape(player.level(), pos.above());
+        if (!above.isEmpty()) target = pos.getY() + 1 + above.max(Direction.Axis.Y);
+        if (player.getY() > target + 0.35 || player.getY() < target - 0.6) return;
 
         player.resetFallDistance();
         if (move) {
             player.setPos(player.getX(), target, player.getZ());
             player.setDeltaMovement(v.x, 0.0, v.z);
             player.setOnGround(true);
+            runningOnWater(player, v);
         }
     }
 
@@ -96,18 +105,43 @@ public final class Abilities {
         if (amount != 0) attribute.addTransientModifier(new AttributeModifier(id, "sonic", amount, operation));
     }
 
-    /** Caixa de colisao e visao na altura do modelo do Sonic. */
+    /** Balanco da camera, respingos e passos, como correndo no chao. */
+    private static void runningOnWater(Player player, Vec3 v) {
+        float speed = (float) Math.min(0.1, v.horizontalDistance());
+        player.bob = player.oBob + (speed - player.oBob) * 0.4F;
+        for (int i = 0; i < 4; i++) {
+            player.level().addParticle(ParticleTypes.SPLASH,
+                    player.getX() + (player.getRandom().nextDouble() - 0.5) * 0.7, player.getY() + 0.05,
+                    player.getZ() + (player.getRandom().nextDouble() - 0.5) * 0.7, -v.x, 0.1, -v.z);
+        }
+        if (player.tickCount % 4 == 0) {
+            player.playSound(SoundEvents.PLAYER_SWIM, 0.25F, 1.4F);
+        }
+    }
+
+    public static boolean isSpinning(Player player) {
+        int pose = player.level().isClientSide ? Poses.get(player.getId()).id() : Combat.pose(player);
+        return pose == Poses.CHARGE || pose == Poses.DASH;
+    }
+
+    /** Caixa de colisao e visao na altura do modelo do Sonic (menor na forma de bola). */
     @SubscribeEvent
     public static void onSize(EntityEvent.Size event) {
-        if (!(event.getEntity() instanceof Player)) return;
+        if (!(event.getEntity() instanceof Player player) || player.level() == null) return;
         Pose pose = event.getPose();
-        if (pose == Pose.STANDING) {
-            event.setNewSize(EntityDimensions.scalable(0.6F, 1.4F));
-            event.setNewEyeHeight(1.2F);
+        if (pose == Pose.SLEEPING || pose == Pose.DYING) return;
+        if (isSpinning(player)) {
+            resize(event, 1.0F, 0.8F);
+        } else if (pose == Pose.STANDING || pose == Pose.SWIMMING && player.isInWater()) {
+            resize(event, 1.4F, 1.2F); // o Sonic nao nada
         } else if (pose == Pose.CROUCHING) {
-            event.setNewSize(EntityDimensions.scalable(0.6F, 1.2F));
-            event.setNewEyeHeight(1.0F);
+            resize(event, 1.2F, 1.0F);
         }
+    }
+
+    private static void resize(EntityEvent.Size event, float height, float eye) {
+        event.setNewSize(EntityDimensions.scalable(0.6F, height));
+        event.setNewEyeHeight(eye);
     }
 
     @SubscribeEvent

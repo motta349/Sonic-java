@@ -74,7 +74,8 @@ public final class SonicRenderer {
         Poses.Pose state = Poses.get(player.getId());
         boolean climbing = state.id() == Poses.CLIMB;
         boolean airDash = state.id() == Poses.AIRDASH;
-        boolean inBall = !climbing && !airDash && (state.id() != Poses.NONE
+        boolean somersault = state.id() == Poses.SOMERSAULT;
+        boolean inBall = !climbing && !airDash && !somersault && (state.id() != Poses.NONE
                 || !player.onGround() && !player.isInWater() && !player.getAbilities().flying
                 && !player.isPassenger() && Math.abs(player.getY() - player.yo) > 0.01);
         if (climbing) {
@@ -88,6 +89,7 @@ public final class SonicRenderer {
         if (climbing) { // pes na parede, corpo para fora
             pose.translate(0F, 0.9F, -0.3F);
             pose.mulPose(Axis.XP.rotationDegrees(90F));
+            pose.mulPose(Axis.YP.rotationDegrees(state.lean())); // vira na parede
         }
         pose.scale(-0.9375F, -0.9375F, 0.9375F);
         pose.translate(0F, -1.501F, 0F);
@@ -97,7 +99,8 @@ public final class SonicRenderer {
             poseBall(state.id(), player.tickCount + partial);
         } else {
             animate(player, partial, headYaw, pitch, climbing);
-            if (airDash) poseAirDash(state.seconds());
+            if (airDash) poseAnimation(state.seconds(), false);
+            if (somersault) poseAnimation(state.seconds(), true);
         }
         VertexConsumer buffer = event.getMultiBufferSource()
                 .getBuffer(RenderType.entityCutoutNoCull(inBall ? BALL_SKIN : SKIN));
@@ -131,7 +134,7 @@ public final class SonicRenderer {
         shell.getChild("spinball").xRot = time * 72F * DEG; // animation.ball.spin
     }
 
-    private static void poseAirDash(float seconds) {
+    private static void poseAnimation(float seconds, boolean somersault) {
         sonic.getAllParts().forEach(ModelPart::resetPose);
         ModelPart full = part(sonic, "sonic", "root", "full");
         ModelPart pelvis = full.getChild("pelvis");
@@ -146,7 +149,8 @@ public final class SonicRenderer {
             bones.put("leg_" + side, full.getChild("leg_" + side));
             bones.put("foot_" + side, part(full, "leg_" + side, "foot_" + side));
         }
-        DashAnim.apply(bones, Math.min(seconds, 0.7083F));
+        if (somersault) SomersaultAnim.apply(bones, Math.min(seconds, 0.8333F));
+        else DashAnim.apply(bones, Math.min(seconds, 0.7083F));
     }
 
     /** O efeito do dash do addon: 16 quadros de 32x32 lado a lado. */

@@ -11,6 +11,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
@@ -41,6 +42,7 @@ public final class Combat {
     private static final class State {
         int pose;
         float yaw;
+        float lean;
         int poseTime;
         int target = -1;
         long safeUntil;
@@ -52,6 +54,11 @@ public final class Combat {
 
     private static State state(Player player) {
         return STATES.computeIfAbsent(player.getUUID(), id -> new State());
+    }
+
+    static int pose(Player player) {
+        State state = STATES.get(player.getUUID());
+        return state == null ? Poses.NONE : state.pose;
     }
 
     static void onAction(ServerPlayer player, Network.Action action) {
@@ -67,8 +74,10 @@ public final class Combat {
                     if (pose == Poses.DASH) play(player, ModSounds.SPIN.get());
                     if (pose == Poses.HOMING || pose == Poses.AIRDASH) play(player, ModSounds.HOMING.get());
                 }
-                state.yaw = (action.value() >> 4) - 180F;
-                Network.toTracking(player, new Network.PoseSync(player.getId(), pose, state.yaw));
+                state.yaw = ((action.value() >> 4) & 511) - 180F;
+                state.lean = ((action.value() >> 13) & 511) - 180F;
+                player.refreshDimensions(); // o tamanho muda no spin
+                Network.toTracking(player, new Network.PoseSync(player.getId(), pose, state.yaw, state.lean));
             }
             case Network.Action.HOMING_HIT -> {
                 Entity entity = player.level().getEntity(action.value());
@@ -186,6 +195,14 @@ public final class Combat {
         if (!(event.getEntity() instanceof ServerPlayer player)
                 || event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
         State state = state(player);
+        // no spin dash so passam fogo e dano de pocao
+        if ((state.pose == Poses.CHARGE || state.pose == Poses.DASH)
+                && !event.getSource().is(DamageTypeTags.IS_FIRE)
+                && !event.getSource().is(DamageTypes.MAGIC)
+                && !event.getSource().is(DamageTypes.INDIRECT_MAGIC)) {
+            event.setCanceled(true);
+            return;
+        }
         if (state.pose == Poses.HOMING && state.poseTime <= 100
                 || player.level().getGameTime() < state.safeUntil) {
             event.setCanceled(true);
@@ -212,7 +229,7 @@ public final class Combat {
     public static void onStartTracking(PlayerEvent.StartTracking event) {
         if (event.getTarget() instanceof Player other && event.getEntity() instanceof ServerPlayer viewer) {
             State state = state(other);
-            Network.toPlayer(viewer, new Network.PoseSync(other.getId(), state.pose, state.yaw));
+            Network.toPlayer(viewer, new Network.PoseSync(other.getId(), state.pose, state.yaw, state.lean));
         }
     }
 
