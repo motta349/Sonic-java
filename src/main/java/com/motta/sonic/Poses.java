@@ -18,7 +18,9 @@ public final class Poses {
     public static int target = -1;
     // so no cliente
     public static int rings;
-    public static float energy = 1F;
+    public static float energy;
+    public static boolean hurtNow;
+    public static int noLava; // ticks sem correr na lava depois de levar dano
     public static boolean waterRun = true, wallRun = true;
 
     public record Punch(int combo, long start) {
@@ -38,9 +40,14 @@ public final class Poses {
         return punch != null && punch.seconds() < 0.45F ? punch : null;
     }
 
-    public static void setRings(int count) {
-        if (count > rings) energy = Math.min(1F, energy + (count - rings) * 0.1F); // anel enche o boost
+    public static void setRings(int count, float boost) {
         rings = count;
+        energy = boost;
+    }
+
+    public static void hurt() {
+        hurtNow = true;
+        noLava = 60;
     }
 
     public static void set(int entityId, int pose, float yaw, float lean) {
@@ -64,7 +71,9 @@ public final class Poses {
         POSES.clear();
         PUNCHES.clear();
         rings = 0;
-        energy = 1F;
+        energy = 0F;
+        hurtNow = false;
+        noLava = 0;
         target = -1;
     }
 }

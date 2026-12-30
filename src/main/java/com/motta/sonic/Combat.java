@@ -70,7 +70,9 @@ public final class Combat {
                 int pose = action.value() & 15;
                 if (pose != state.pose) {
                     if (state.pose == Poses.HOMING) state.safeUntil = player.level().getGameTime() + 10;
+                    boolean endedBoost = state.pose == Poses.BOOST;
                     state.pose = pose;
+                    if (endedBoost) Rings.sync(player);
                     state.poseTime = 0;
                     if (pose == Poses.CHARGE) play(player, ModSounds.SPINDASH.get());
                     if (pose == Poses.DASH) play(player, ModSounds.SPIN.get());
@@ -183,6 +185,7 @@ public final class Combat {
 
         // durante o homing a mira fica presa no alvo atual
         if (state.pose == Poses.BOOST) {
+            Rings.drain(player);
             player.resetFallDistance();
             for (LivingEntity target : player.level().getEntitiesOfClass(LivingEntity.class,
                     player.getBoundingBox().inflate(1.5, 0.5, 1.5), e -> canHit(player, e))) {
@@ -226,6 +229,9 @@ public final class Combat {
 
     @SubscribeEvent
     public static void onHurt(LivingHurtEvent event) {
+        if (event.getEntity() instanceof ServerPlayer hurt && event.getAmount() > 0F) {
+            Network.toPlayer(hurt, new Network.Hurt()); // sai do spin e afunda na lava
+        }
         if (event.getEntity() instanceof ServerPlayer player
                 && event.getSource().getEntity() instanceof LivingEntity attacker && attacker != player) {
             ATTACKERS.computeIfAbsent(player.getUUID(), id -> new HashMap<>())

@@ -28,6 +28,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderArmEvent;
 import net.minecraftforge.client.event.RenderPlayerEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -60,6 +61,21 @@ public final class SonicRenderer {
         ModelPart p = start;
         for (String name : path) p = p.getChild(name);
         return p;
+    }
+
+    // ticks parado de cada jogador (contados mesmo em primeira pessoa)
+    private static final Map<Integer, Integer> IDLE = new HashMap<>();
+    private static final int IDLE_TAP = 160, IDLE_LIE = 440, LIE_DOWN = 13;
+
+    @SubscribeEvent
+    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        Player player = event.player;
+        if (event.phase != TickEvent.Phase.END || !player.level().isClientSide) return;
+        boolean still = Math.abs(player.getX() - player.xo) < 0.02 && Math.abs(player.getZ() - player.zo) < 0.02
+                && Math.abs(player.getY() - player.yo) < 0.02 && !player.isCrouching() && !player.isSleeping()
+                && !player.isPassenger() && player.attackAnim == 0F && !player.isUsingItem() && player.hurtTime == 0
+                && Poses.get(player.getId()).id() == Poses.NONE && Poses.getPunch(player.getId()) == null;
+        IDLE.put(player.getId(), still ? IDLE.getOrDefault(player.getId(), 0) + 1 : 0);
     }
 
     @SubscribeEvent
@@ -277,7 +293,21 @@ public final class SonicRenderer {
             c.t = time * 1.2F;
             Anims.walk(bones, c);
         } else {
-            Anims.idle(bones, c);
+            // como no addon: parado, batendo o pe, deita e fica deitado
+            int still = IDLE.getOrDefault(player.getId(), 0);
+            float ticks = still + partial;
+            if (still < IDLE_TAP) {
+                Anims.idle(bones, c);
+            } else if (still < IDLE_LIE) {
+                c.t = (ticks - IDLE_TAP) / 20F;
+                Anims.idle2(bones, c);
+            } else if (still < IDLE_LIE + LIE_DOWN) {
+                c.t = (ticks - IDLE_LIE) / 20F;
+                Anims.laying(bones, c);
+            } else {
+                c.t = (ticks - IDLE_LIE - LIE_DOWN) / 20F;
+                Anims.idle3(bones, c);
+            }
         }
         // braco balancando ao quebrar blocos
         if (punch == null && player.attackAnim > 0F) {

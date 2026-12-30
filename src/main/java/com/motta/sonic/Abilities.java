@@ -42,11 +42,21 @@ public final class Abilities {
     // uma entrada para o cliente e outra para o servidor
     private static final Map<String, Integer> charge = new ConcurrentHashMap<>();
 
+    private static int liquidGrace; // so o jogador local
+
     @SubscribeEvent
     public static void onTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Player player = event.player;
         boolean client = player.level().isClientSide;
+
+        // o movimento do jogador e calculado no cliente dele
+        boolean local = client && player.isLocalPlayer();
+        // o jogo corta a corrida ao molhar os pes: religa para nao travar na superficie
+        if (local && liquidGrace > 0) {
+            liquidGrace--;
+            if (player.zza > 0 && !player.isShiftKeyDown()) player.setSprinting(true);
+        }
 
         String key = player.getUUID() + (client ? "c" : "s");
         int c = charge.getOrDefault(key, 0);
@@ -63,8 +73,6 @@ public final class Abilities {
 
         if (player.isSwimming()) player.setSwimming(false);
         if (!client) player.getFoodData().setFoodLevel(20); // nunca para de correr por fome
-        // o movimento do jogador e calculado no cliente dele
-        boolean local = client && player.isLocalPlayer();
         if (!local || Poses.waterRun) waterRun(player, local);
     }
 
@@ -76,7 +84,9 @@ public final class Abilities {
 
         BlockPos pos = BlockPos.containing(player.getX(), player.getY() - 0.4, player.getZ());
         FluidState fluid = player.level().getFluidState(pos);
-        if (!fluid.is(FluidTags.WATER) || !player.level().getFluidState(pos.above()).isEmpty()) return;
+        boolean lava = fluid.is(FluidTags.LAVA);
+        if (!fluid.is(FluidTags.WATER) && !lava || !player.level().getFluidState(pos.above()).isEmpty()) return;
+        if (lava && move && Poses.noLava > 0) return; // levou dano: afunda
 
         double target = pos.getY() + WATER_HEIGHT;
         // vitoria-regia e afins: pisa em cima em vez de agarrar
@@ -86,10 +96,14 @@ public final class Abilities {
 
         player.resetFallDistance();
         if (move) {
+            // nao puxa o jogador para dentro de um bloco da beirada
+            if (!player.level().noCollision(player,
+                    player.getBoundingBox().move(0, target - player.getY(), 0))) return;
+            liquidGrace = 10;
             player.setPos(player.getX(), target, player.getZ());
             player.setDeltaMovement(v.x, 0.0, v.z);
             player.setOnGround(true);
-            runningOnWater(player, v);
+            runningOnWater(player, v, lava);
         }
     }
 
@@ -108,16 +122,16 @@ public final class Abilities {
     }
 
     /** Balanco da camera, respingos e passos, como correndo no chao. */
-    private static void runningOnWater(Player player, Vec3 v) {
+    private static void runningOnWater(Player player, Vec3 v, boolean lava) {
         float speed = (float) Math.min(0.1, v.horizontalDistance());
         player.bob = player.oBob + (speed - player.oBob) * 0.4F;
         for (int i = 0; i < 4; i++) {
-            player.level().addParticle(ParticleTypes.SPLASH,
+            player.level().addParticle(lava ? ParticleTypes.SMOKE : ParticleTypes.SPLASH,
                     player.getX() + (player.getRandom().nextDouble() - 0.5) * 0.7, player.getY() + 0.05,
                     player.getZ() + (player.getRandom().nextDouble() - 0.5) * 0.7, -v.x, 0.1, -v.z);
         }
         if (player.tickCount % 4 == 0) {
-            player.playSound(SoundEvents.PLAYER_SWIM, 0.25F, 1.4F);
+            player.playSound(lava ? SoundEvents.LAVA_POP : SoundEvents.PLAYER_SWIM, 0.25F, 1.4F);
         }
     }
 

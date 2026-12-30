@@ -6,6 +6,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -27,6 +28,7 @@ public final class Moves {
     private static final double JUMP_SPEED = 0.5; // toque: ~2 blocos; segurando: ~4
     private static final int JUMP_HOLD = 5, SOMERSAULT_TIME = 17;
     private static int jumpHold, waterHold;
+    private static boolean releaseSpin;
     private static float lean;
     private static final double BOOST_SPEED = 1.8;
 
@@ -64,7 +66,9 @@ public final class Moves {
 
         boolean wasGrounded = airTicks == 0;
         airTicks = player.onGround() ? 0 : airTicks + 1;
-        if (player.onGround() || player.isInWater()) usedAirDash = false;
+        if (player.onGround()) usedAirDash = false;
+        if (Poses.noLava > 0) Poses.noLava--;
+        if (!Keys.SPINDASH.isDown()) releaseSpin = false;
         if (player.isSprinting() || pose == Poses.DASH) recentRun = 20;
         else if (recentRun > 0) recentRun--;
 
@@ -84,13 +88,19 @@ public final class Moves {
 
         ticks++;
         toggles(player);
-        if (pose != Poses.BOOST) Poses.energy = Math.min(1F, Poses.energy + 1F / 800F);
-        if (Keys.BOOST.isDown() && Poses.energy > 0.05F
+        if (Poses.hurtNow) {
+            Poses.hurtNow = false;
+            if ((pose == Poses.CHARGE || pose == Poses.DASH) && roomToStand(player)) {
+                releaseSpin = true; // precisa soltar o V para carregar de novo
+                set(player, Poses.NONE);
+            }
+        }
+        if (Keys.BOOST.isDown() && Poses.energy > 0.01F
                 && (pose == Poses.NONE || pose == Poses.AIRDASH || pose == Poses.SOMERSAULT)) {
             set(player, Poses.BOOST);
         }
-        highJump(player, jump, wasGrounded);
         water(player, jump, jumpPressed);
+        highJump(player, jump, wasGrounded);
         switch (pose) {
             case Poses.CHARGE -> charge(player, jump);
             case Poses.DASH -> dash(player, jumpPressed, sneakPressed);
@@ -112,19 +122,19 @@ public final class Moves {
             if (player.onGround() || player.isInWater()) kickTicks = 0;
             return;
         }
-        if (jumpPressed && airTicks <= 1 && !player.isInWater()) {
+        if (jumpPressed && airTicks <= 1) {
             player.playSound(ModSounds.JUMP.get(), 0.4F, 1.0F);
         }
-        boolean air = airTicks >= 2 && !player.isInWater() && !player.getAbilities().flying;
+        boolean air = airTicks >= 2 && !player.getAbilities().flying;
 
-        if (Keys.SPINDASH.isDown() && player.onGround() && !player.isInWater()) {
+        if (Keys.SPINDASH.isDown() && player.onGround() && !releaseSpin) {
             charge = 0;
             set(player, Poses.CHARGE);
         } else if (jumpPressed && air && target(player) != null) {
             homingTarget = target(player);
             blocked = 0;
             set(player, Poses.HOMING);
-        } else if (jumpPressed && air && !usedAirDash) {
+        } else if (jumpPressed && air && !usedAirDash && !(player.isInWater() && player.horizontalCollision)) {
             usedAirDash = true;
             set(player, Poses.AIRDASH);
         } else if (sneakPressed && air) {
@@ -138,7 +148,7 @@ public final class Moves {
     private static void airDash(LocalPlayer player, boolean sneakPressed) {
         if (sneakPressed) {
             set(player, Poses.STOMP);
-        } else if (player.onGround() || player.isInWater() || ticks > AIR_DASH_ANIM) {
+        } else if (player.onGround() || ticks > AIR_DASH_ANIM) {
             set(player, Poses.NONE);
         } else if (target(player) != null && player.input.jumping && ticks > AIR_DASH_PUSH) {
             homingTarget = target(player);
@@ -169,7 +179,7 @@ public final class Moves {
     private static void boost(LocalPlayer player, boolean jumpPressed, boolean sneakPressed) {
         Poses.energy = Math.max(0F, Poses.energy - 1F / 140F); // 7 segundos com a barra cheia
         recentRun = 20;
-        boolean air = airTicks >= 2 && !player.isInWater();
+        boolean air = airTicks >= 2;
         if (!Keys.BOOST.isDown() || Poses.energy <= 0F) {
             set(player, Poses.NONE);
         } else if (jumpPressed && air && target(player) != null) {
@@ -211,8 +221,7 @@ public final class Moves {
     }
 
     private static void dash(LocalPlayer player, boolean jumpPressed, boolean sneakPressed) {
-        boolean room = player.level().noCollision(player,
-                player.getBoundingBox().setMaxY(player.getY() + 1.4));
+        boolean room = roomToStand(player);
         if (jumpPressed && room) { // sai do spin com a cambalhota do addon
             Vec3 v = player.getDeltaMovement();
             player.setDeltaMovement(v.x, JUMP_SPEED, v.z);
@@ -221,7 +230,7 @@ public final class Moves {
             set(player, Poses.SOMERSAULT);
             return;
         }
-        if (room && (ticks >= dashTime || sneakPressed) || player.isInWater() && !player.onGround()) {
+        if (room && (ticks >= dashTime || sneakPressed)) {
             set(player, Poses.NONE);
             return;
         }
@@ -231,6 +240,10 @@ public final class Moves {
         Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
         player.setDeltaMovement(look.x * speed, player.getDeltaMovement().y, look.z * speed);
         send(player);
+    }
+
+    private static boolean roomToStand(LocalPlayer player) {
+        return player.level().noCollision(player, player.getBoundingBox().setMaxY(player.getY() + 1.4));
     }
 
     private static void somersault(LocalPlayer player, boolean jumpPressed, boolean sneakPressed) {
@@ -245,7 +258,7 @@ public final class Moves {
     private static void highJump(LocalPlayer player, boolean jump, boolean wasGrounded) {
         double vy = player.getDeltaMovement().y;
         // acabou de sair do chao com o pulo normal
-        if (jump && wasGrounded && !player.onGround() && !player.isInWater() && vy > 0.2 && vy < 0.45) {
+        if (jump && wasGrounded && !player.onGround() && vy > 0.2 && vy < 0.45) {
             jumpHold = JUMP_HOLD;
         }
         if (jumpHold <= 0) return;
@@ -255,32 +268,45 @@ public final class Moves {
         }
         jumpHold--;
         Vec3 v = player.getDeltaMovement();
-        player.setDeltaMovement(v.x, JUMP_SPEED, v.z);
+        // na agua o jogo soma 0.04 com o pulo apertado
+        player.setDeltaMovement(v.x, player.isInWater() ? JUMP_SPEED - 0.04 : JUMP_SPEED, v.z);
     }
 
-    /** Como no addon: nao nada, afunda, corre e pula no fundo. */
+    /** Debaixo d'agua o Sonic anda, pula e usa os golpes como na terra (sem nadar). */
     private static void water(LocalPlayer player, boolean jump, boolean jumpPressed) {
         if (!player.isInWater() || player.getAbilities().flying
-                || pose != Poses.NONE && pose != Poses.DASH && pose != Poses.BOOST) {
+                || pose == Poses.HOMING || pose == Poses.STOMP || pose == Poses.CLIMB) {
             waterHold = 0;
             return;
         }
         Vec3 v = player.getDeltaMovement();
         double x = v.x, z = v.z;
-        if (pose == Poses.NONE) {
-            Vec3 forward = Vec3.directionFromRotation(0, player.getYRot());
-            double f = player.input.forwardImpulse, s = player.input.leftImpulse;
-            Vec3 move = new Vec3(forward.x * f + forward.z * s, 0, forward.z * f - forward.x * s);
-            double speed = player.isSprinting() || recentRun > 0 ? 0.52 : 0.25;
-            if (move.lengthSqr() > 1) move = move.normalize();
+        Vec3 forward = Vec3.directionFromRotation(0, player.getYRot());
+        double f = player.input.forwardImpulse, s = player.input.leftImpulse;
+        Vec3 move = new Vec3(forward.x * f + forward.z * s, 0, forward.z * f - forward.x * s);
+        if (move.lengthSqr() > 1) move = move.normalize();
+        if (pose == Poses.NONE || pose == Poses.SOMERSAULT || pose == Poses.AIRDASH) {
+            // mesma velocidade da corrida no chao
+            double speed = player.getAttributeValue(Attributes.MOVEMENT_SPEED) * 2.16;
+            if (!player.isSprinting() && recentRun > 0) speed = Math.max(speed, 0.52);
             x = move.x * speed;
             z = move.z * speed;
         }
-        double y = Math.max(v.y - 0.055, -0.45);
-        if (jumpPressed && (player.onGround() || player.horizontalCollision)) waterHold = 8;
+        // mesma gravidade do ar, usando o quanto se moveu neste tick
+        double y = player.onGround() ? -0.08 : Math.max((player.getY() - player.yo - 0.08) * 0.98, -1.5);
+        if (jump && player.onGround() && pose == Poses.NONE) {
+            y = JUMP_SPEED;
+        }
+        if (jumpPressed && player.horizontalCollision) waterHold = 8;
         if (waterHold > 0 && jump) {
             waterHold--;
             y = 0.41;
+        }
+        // encostou numa beirada baixa: sai sozinho, sem apertar pulo
+        Vec3 heading = pose == Poses.BOOST || pose == Poses.DASH ? forward : move;
+        if (player.horizontalCollision && heading.lengthSqr() > 0.01 && player.level().noCollision(player,
+                player.getBoundingBox().move(heading.x * 0.4, 1.2, heading.z * 0.4))) {
+            y = 0.42;
         }
         // o jogo soma 0.04 quando o pulo esta apertado dentro da agua
         player.setDeltaMovement(x, jump ? y - 0.04 : y, z);
@@ -313,11 +339,9 @@ public final class Moves {
     }
 
     private static void stomp(LocalPlayer player) {
-        if (player.onGround() || player.isInWater()) {
-            if (player.onGround()) {
-                Network.CHANNEL.sendToServer(new Network.Action(Network.Action.STOMP_LAND, 0));
-                player.setDeltaMovement(0, STOMP_BOUNCE, 0);
-            }
+        if (player.onGround()) {
+            Network.CHANNEL.sendToServer(new Network.Action(Network.Action.STOMP_LAND, 0));
+            player.setDeltaMovement(0, STOMP_BOUNCE, 0);
             set(player, Poses.NONE);
         } else if (ticks > 200) {
             set(player, Poses.NONE);

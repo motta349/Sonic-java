@@ -14,7 +14,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class Network {
-    private static final String VERSION = "4";
+    private static final String VERSION = "5";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(SonicMod.ID, "main"), () -> VERSION, VERSION::equals, VERSION::equals);
 
@@ -33,7 +33,10 @@ public final class Network {
     public record Punch(int playerId, int combo) {}
 
     /** Servidor -> cliente: quantos aneis voce tem. */
-    public record RingCount(int count) {}
+    public record RingCount(int count, float energy) {}
+
+    /** Servidor -> cliente: voce levou dano. */
+    public record Hurt() {}
 
     public static void register() {
         CHANNEL.registerMessage(3, Punch.class,
@@ -41,9 +44,13 @@ public final class Network {
                 b -> new Punch(b.readVarInt(), b.readVarInt()),
                 (m, c) -> onClient(c, () -> Poses.punch(m.playerId(), m.combo())));
         CHANNEL.registerMessage(4, RingCount.class,
-                (m, b) -> b.writeVarInt(m.count()),
-                b -> new RingCount(b.readVarInt()),
-                (m, c) -> onClient(c, () -> Poses.setRings(m.count())));
+                (m, b) -> { b.writeVarInt(m.count()); b.writeFloat(m.energy()); },
+                b -> new RingCount(b.readVarInt(), b.readFloat()),
+                (m, c) -> onClient(c, () -> Poses.setRings(m.count(), m.energy())));
+        CHANNEL.registerMessage(5, Hurt.class,
+                (m, b) -> {},
+                b -> new Hurt(),
+                (m, c) -> onClient(c, Poses::hurt));
         CHANNEL.registerMessage(0, Action.class,
                 (m, b) -> { b.writeVarInt(m.type()); b.writeInt(m.value()); },
                 b -> new Action(b.readVarInt(), b.readInt()),
