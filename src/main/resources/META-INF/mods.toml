@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All rights reserved"
+
+[[mods]]
+modId="sonicmod"
+version="1.0.0"
+displayName="Sonic"
+description="Seja o Sonic. Port para Java do addon Speed Demon, de esshh5568."
+credits="Modelo e texturas: addon Speed Demon, de esshh5568"
+
+[[dependencies.sonicmod]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.sonicmod]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
