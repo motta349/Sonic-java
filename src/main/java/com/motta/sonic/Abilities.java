@@ -43,6 +43,13 @@ public final class Abilities {
     private static final Map<String, Integer> charge = new ConcurrentHashMap<>();
 
     private static int liquidGrace; // so o jogador local
+    static final double RUN_SPEED = 0.75; // blocos por tick: quando os bracos vao para tras
+    private static int fast; // so o jogador local
+
+    /** Correu rapido o bastante ha pouco: pode correr em liquidos e paredes. */
+    static boolean isFast() {
+        return fast > 0;
+    }
 
     @SubscribeEvent
     public static void onTick(TickEvent.PlayerTickEvent event) {
@@ -79,12 +86,18 @@ public final class Abilities {
 
         if (player.isSwimming()) player.setSwimming(false);
         if (!client) player.getFoodData().setFoodLevel(20); // nunca para de correr por fome
+        if (local) {
+            double speed = Math.hypot(player.getX() - player.xo, player.getZ() - player.zo);
+            if (speed >= RUN_SPEED || isDashing(player, true)) fast = 10;
+            else if (fast > 0 && (player.onGround() || speed < 0.3 && !player.horizontalCollision)) fast--;
+        }
         if (!local || Poses.waterRun) waterRun(player, local);
     }
 
     private static void waterRun(Player player, boolean move) {
         if (!(player.isSprinting() || isDashing(player, player.level().isClientSide)) || player.isShiftKeyDown() || player.getAbilities().flying
                 || player.isFallFlying() || player.isPassenger()) return;
+        if (move && !isFast()) return; // precisa de velocidade
         Vec3 v = player.getDeltaMovement();
         if (v.y > 0.05) return; // pulando
 

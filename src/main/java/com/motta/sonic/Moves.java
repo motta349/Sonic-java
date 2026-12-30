@@ -139,7 +139,7 @@ public final class Moves {
             set(player, Poses.AIRDASH);
         } else if (sneakPressed && air) {
             set(player, Poses.STOMP);
-        } else if (air && Poses.wallRun && recentRun > 0 && player.input.forwardImpulse > 0
+        } else if (air && Poses.wallRun && Abilities.isFast() && player.input.forwardImpulse > 0
                 && player.horizontalCollision) {
             startClimb(player);
         }
