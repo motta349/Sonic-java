@@ -105,7 +105,7 @@ public final class SonicRenderer {
         } else if (free && !player.horizontalCollision && before >= BRAKE_FROM && speed < before * 0.7) {
             BRAKE.put(id, 0);
             player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.BRAKE.get(),
-                    SoundSource.PLAYERS, 0.7F, 1.0F, false);
+                    SoundSource.PLAYERS, 0.5F, 1.4F, false); // tom usado no addon
         }
     }
 
