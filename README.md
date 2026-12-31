@@ -21,3 +21,4 @@ Debaixo da água os golpes funcionam como na terra.
 Líquidos e paredes exigem velocidade: corra em terra até os braços irem para trás (ou use o boost).
 Homing attack faz uma manobra aleatória. Pular de uma parede em outra agarra nela (wall jump). Em buraco de 1 bloco o Sonic rasteja.
 Spin dash: quanto mais segurar, mais rápido e mais longo (até 7 s); no fim você sai correndo embalado. Após 5 s no ar sai da bola.
+Parar de repente correndo muito toca a freada do addon.

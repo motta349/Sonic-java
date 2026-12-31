@@ -22,6 +22,7 @@ import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
@@ -84,11 +85,36 @@ public final class SonicRenderer {
         AIRBORNE.put(id, ticks);
     }
 
+    // freada: ticks desde que comecou e velocidade do tick anterior
+    private static final Map<Integer, Integer> BRAKE = new HashMap<>();
+    private static final Map<Integer, Double> SPEED = new HashMap<>();
+    private static final int BRAKE_TICKS = 10;
+    private static final double BRAKE_FROM = 0.6; // so freia se estava correndo muito
+
+    private static void trackBrake(Player player) {
+        int id = player.getId();
+        double speed = Math.hypot(player.getX() - player.xo, player.getZ() - player.zo);
+        double before = SPEED.getOrDefault(id, 0.0);
+        SPEED.put(id, speed);
+        boolean free = player.onGround() && Poses.get(id).id() == Poses.NONE && !player.isPassenger()
+                && !player.getAbilities().flying;
+        Integer ticks = BRAKE.get(id);
+        if (ticks != null) {
+            if (!free || ticks >= BRAKE_TICKS || speed > before + 0.05) BRAKE.remove(id);
+            else BRAKE.put(id, ticks + 1);
+        } else if (free && !player.horizontalCollision && before >= BRAKE_FROM && speed < before * 0.7) {
+            BRAKE.put(id, 0);
+            player.level().playLocalSound(player.getX(), player.getY(), player.getZ(), ModSounds.BRAKE.get(),
+                    SoundSource.PLAYERS, 0.7F, 1.0F, false);
+        }
+    }
+
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         Player player = event.player;
         if (event.phase != TickEvent.Phase.END || !player.level().isClientSide) return;
         trackFall(player);
+        trackBrake(player);
         boolean still = Math.abs(player.getX() - player.xo) < 0.02 && Math.abs(player.getZ() - player.zo) < 0.02
                 && Math.abs(player.getY() - player.yo) < 0.02 && !player.isCrouching() && !player.isSleeping()
                 && !player.isPassenger() && player.attackAnim == 0F && !player.isUsingItem() && player.hurtTime == 0
@@ -352,6 +378,9 @@ public final class SonicRenderer {
                 case 3 -> Anims.attack4(bones, c);
                 default -> Anims.attack(bones, c);
             }
+        } else if (BRAKE.containsKey(player.getId())) {
+            c.t = (BRAKE.get(player.getId()) + partial) / 10F; // a animacao roda em dobro, como no addon
+            Anims.brake(bones, c);
         } else if (state.id() == Poses.CLIMB || speed >= Abilities.RUN_SPEED
                 || speed > 0.03 && Abilities.liquidUnder(player) != null) { // no liquido: bracos para tras
             Anims.run(bones, c);

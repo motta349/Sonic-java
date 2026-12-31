@@ -161,6 +161,22 @@ public final class Anims {
         apply(bones.get("foot_right"), new float[][] {{0F, 0F, 0F, 0F}, {0.15F, 40F, 0F, 0F}, {0.4F, -37.5F, 0F, 0F}, {0.55F, -27.5F, 0F, 0F}, {0.65F, 10F, 0F, 0F}, {0.8F, 22.5F, 0F, 0F}}, new float[][] {{0F, 0F, 0F, 0F}}, c.t);
     }
 
+    public static void brake(Map<String, ModelPart> bones, Context c) {
+        c.wrap(0.6667F, false);
+        apply(bones.get("full"), new float[][] {{0F, -15F, 0F, 0F}, {0.2917F, -40F, 0F, 0F}}, new float[][] {{0F, 0F, 0F, 3F}, {0.2917F, 0F, -3.5F, 5F}, {0.4167F, 0F, -5.5F, 4F}, {0.5417F, 0F, -5F, 4F}}, c.t);
+        apply(bones.get("pelvis"), new float[][] {{0F, 25F, 0F, 0F}, {0.2917F, 75F, 0F, 0F}, {0.4167F, 77.5F, 0F, 0F}, {0.5417F, 72.5F, 0F, 0F}}, null, c.t);
+        apply(bones.get("skull"), new float[][] {{0F, -2.5F, 0F, 0F}, {0.2917F, 0F, 0F, 0F}, {0.4167F, 10F, 0F, 0F}, {0.5417F, 17.5F, 0F, 0F}}, null, c.t);
+        apply(bones.get("chest"), new float[][] {{0F, -7.5F, 0F, 0F}, {0.25F, 0F, 0F, 0F}, {0.375F, 10F, 0F, 0F}, {0.5417F, 0F, 0F, 0F}}, null, c.t);
+        apply(bones.get("arm_left"), new float[][] {{0F, 1.40169F, -25.1296F, -72.1159F}, {0.2917F, 45.2197F, -16.5049F, -74.8934F}, {0.4167F, 46.8145F, -9.2999F, -82.0132F}, {0.5417F, 45.7097F, -14.7227F, -76.7139F}}, new float[][] {{0.2917F, 0F, 0F, 0F}, {0.4167F, 0F, 0F, 1F}}, c.t);
+        apply(bones.get("arm_right"), new float[][] {{0F, -0.96428F, 27.2867F, 67.0453F}, {0.2917F, 43.8171F, 16.3434F, 71.4109F}, {0.4167F, 45.1251F, 11.0851F, 76.9182F}, {0.5417F, 43.8171F, 16.3434F, 71.4109F}}, new float[][] {{0.2917F, 0F, 0F, 0F}, {0.4167F, 0F, 0F, 1F}}, c.t);
+        apply(bones.get("hand_left"), new float[][] {{0F, -47.5F, 0F, 0F}, {0.2917F, 0F, 30F, 0F}, {0.4167F, 5F, 30F, 0F}, {0.5417F, 0F, 30F, 0F}}, null, c.t);
+        apply(bones.get("hand_right"), new float[][] {{0F, -47.5F, 0F, 0F}, {0.2917F, 0F, -40F, 0F}, {0.4167F, 5F, -40F, 0F}, {0.5417F, 0F, -40F, 0F}}, null, c.t);
+        apply(bones.get("leg_left"), new float[][] {{0F, 57.5F, 0F, 0F}, {0.2917F, 0F, 0F, -15F}, {0.4167F, -5F, 0F, -15F}, {0.5417F, 0F, 0F, -15F}}, new float[][] {{0F, 0F, 0F, 0F}, {0.2917F, 0F, 0F, 0F}, {0.4167F, 0F, 1F, 0F}}, c.t);
+        apply(bones.get("leg_right"), new float[][] {{0F, 30F, 0F, 0F}, {0.2917F, 0F, 0F, 15F}, {0.4167F, -2.5F, 0F, 15F}, {0.5417F, 2.5F, 0F, 15F}}, new float[][] {{0F, 0F, 0F, 0F}, {0.2917F, 0F, 0F, 0F}, {0.4167F, 0F, 1F, 0F}}, c.t);
+        apply(bones.get("foot_left"), new float[][] {{0F, -5F, 0F, 0F}, {0.2917F, -10F, 0F, 0F}, {0.4167F, -22.5F, 0F, 0F}, {0.5417F, -15F, 0F, 0F}}, null, c.t);
+        apply(bones.get("foot_right"), new float[][] {{0F, 0F, 0F, 0F}, {0.2917F, -7.5F, 0F, 0F}, {0.4167F, -22.5F, 0F, 0F}, {0.5417F, -15F, 0F, 0F}}, null, c.t);
+    }
+
     public static void walk(Map<String, ModelPart> bones, Context c) {
         c.wrap(0F, true);
         apply(bones.get("root"), new float[][] {{0F, sin ( c.t * 720F - 90F ) * 5F, sin ( c.t * 360F ) * 5F, sin ( c.t * 360F - 90F ) * 3F}}, new float[][] {{0F, 0F, - sin ( c.t * 720F ) * 1F - 1F, sin ( c.t * 720F - 90F ) * 2F}}, c.t);
