@@ -10,6 +10,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.MovementInputUpdateEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -29,6 +30,8 @@ public final class Moves {
     private static final int JUMP_HOLD = 5, SOMERSAULT_TIME = 17;
     private static int jumpHold, waterHold;
     private static boolean releaseSpin;
+    private static boolean wallChain; // pulou de uma parede e ainda nao caiu no chao
+    private static final int TRICKS = 4, TRICK_TICKS = 18;
     private static float lean;
     private static final double BOOST_SPEED = 1.8;
 
@@ -40,6 +43,15 @@ public final class Moves {
 
     public static boolean isDashing() {
         return pose == Poses.DASH;
+    }
+
+    /** Carregando o spin dash nao da para andar. */
+    @SubscribeEvent
+    public static void onInput(MovementInputUpdateEvent event) {
+        if (pose == Poses.CHARGE) {
+            event.getInput().forwardImpulse = 0F;
+            event.getInput().leftImpulse = 0F;
+        }
     }
 
     @SubscribeEvent
@@ -66,7 +78,10 @@ public final class Moves {
 
         boolean wasGrounded = airTicks == 0;
         airTicks = player.onGround() ? 0 : airTicks + 1;
-        if (player.onGround()) usedAirDash = false;
+        if (player.onGround()) {
+            usedAirDash = false;
+            wallChain = false;
+        }
         if (Poses.noLava > 0) Poses.noLava--;
         if (!Keys.SPINDASH.isDown()) releaseSpin = false;
         if (player.isSprinting() || pose == Poses.DASH) recentRun = 20;
@@ -90,13 +105,16 @@ public final class Moves {
         toggles(player);
         if (Poses.hurtNow) {
             Poses.hurtNow = false;
-            if ((pose == Poses.CHARGE || pose == Poses.DASH) && roomToStand(player)) {
+            if (pose == Poses.CHARGE || pose == Poses.DASH) {
                 releaseSpin = true; // precisa soltar o V para carregar de novo
+                set(player, Poses.NONE);
+            } else if (pose == Poses.TRICK) {
                 set(player, Poses.NONE);
             }
         }
         if (Keys.BOOST.isDown() && Poses.energy > 0.01F
-                && (pose == Poses.NONE || pose == Poses.AIRDASH || pose == Poses.SOMERSAULT)) {
+                && (pose == Poses.NONE || pose == Poses.AIRDASH || pose == Poses.SOMERSAULT
+                || pose == Poses.TRICK)) {
             set(player, Poses.BOOST);
         }
         water(player, jump, jumpPressed);
@@ -110,6 +128,7 @@ public final class Moves {
             case Poses.AIRDASH -> airDash(player, sneakPressed);
             case Poses.BOOST -> boost(player, jumpPressed, sneakPressed);
             case Poses.SOMERSAULT -> somersault(player, jumpPressed, sneakPressed);
+            case Poses.TRICK -> trick(player, jumpPressed, sneakPressed);
             default -> idle(player, jumpPressed, sneakPressed);
         }
     }
@@ -120,8 +139,11 @@ public final class Moves {
             Vec3 v = player.getDeltaMovement();
             player.setDeltaMovement(-wall.getStepX() * KICK_SPEED, v.y, -wall.getStepZ() * KICK_SPEED);
             if (player.onGround() || player.isInWater()) kickTicks = 0;
+            // bateu na parede de frente: agarra nela
+            if (player.horizontalCollision && kickTicks < KICK_TICKS - 1) chain(player);
             return;
         }
+        if (wallChain && player.horizontalCollision && airTicks >= 2 && chain(player)) return;
         if (jumpPressed && airTicks <= 1) {
             player.playSound(ModSounds.JUMP.get(), 0.4F, 1.0F);
         }
@@ -206,6 +228,7 @@ public final class Moves {
 
     private static void charge(LocalPlayer player, boolean jump) {
         if (!player.onGround() || jump) {
+            if (jump) releaseSpin = true; // pulou: para de carregar
             set(player, Poses.NONE);
         } else if (Keys.SPINDASH.isDown()) {
             charge = Math.min(MAX_CHARGE, charge + 1);
@@ -230,12 +253,11 @@ public final class Moves {
             set(player, Poses.SOMERSAULT);
             return;
         }
-        if (room && (ticks >= dashTime || sneakPressed)) {
+        if (ticks >= dashTime || sneakPressed) { // num buraco, passa a rastejar
             set(player, Poses.NONE);
             return;
         }
         double start = 0.65 + 0.75 * charge / MAX_CHARGE;
-        // debaixo de um teto baixo continua rolando ate ter espaco
         double speed = Math.max(0.2, start + (0.15 - start) * ticks / dashTime);
         Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
         player.setDeltaMovement(look.x * speed, player.getDeltaMovement().y, look.z * speed);
@@ -252,6 +274,16 @@ public final class Moves {
         } else if (ticks > SOMERSAULT_TIME || ticks > 3 && (player.onGround() || jumpPressed)) {
             set(player, Poses.NONE);
             if (jumpPressed) idle(player, true, false); // homing ou dash no ar
+        }
+    }
+
+    /** Manobra depois do homing attack. */
+    private static void trick(LocalPlayer player, boolean jumpPressed, boolean sneakPressed) {
+        if (sneakPressed && airTicks >= 2) {
+            set(player, Poses.STOMP);
+        } else if (ticks > TRICK_TICKS || ticks > 3 && (player.onGround() || jumpPressed)) {
+            set(player, Poses.NONE);
+            if (jumpPressed) idle(player, true, false); // outro homing ou dash no ar
         }
     }
 
@@ -285,7 +317,7 @@ public final class Moves {
         double f = player.input.forwardImpulse, s = player.input.leftImpulse;
         Vec3 move = new Vec3(forward.x * f + forward.z * s, 0, forward.z * f - forward.x * s);
         if (move.lengthSqr() > 1) move = move.normalize();
-        if (pose == Poses.NONE || pose == Poses.SOMERSAULT || pose == Poses.AIRDASH) {
+        if (pose == Poses.NONE || pose == Poses.SOMERSAULT || pose == Poses.AIRDASH || pose == Poses.TRICK) {
             // mesma velocidade da corrida no chao
             double speed = player.getAttributeValue(Attributes.MOVEMENT_SPEED) * 2.16;
             if (!player.isSprinting() && recentRun > 0) speed = Math.max(speed, 0.52);
@@ -330,7 +362,9 @@ public final class Moves {
             player.setDeltaMovement(-flat.x * BOUNCE_BACK, BOUNCE_UP, -flat.z * BOUNCE_BACK);
             airTicks = 2;
             usedAirDash = false; // acertou: o dash volta
-            set(player, Poses.NONE);
+            set(player, Poses.TRICK);
+            lean = player.getRandom().nextInt(TRICKS);
+            send(player);
             return;
         }
         blocked = player.horizontalCollision || player.verticalCollision ? blocked + 1 : 0;
@@ -351,11 +385,32 @@ public final class Moves {
     }
 
     private static void startClimb(LocalPlayer player) {
-        Direction facing = Direction.fromYRot(player.getYRot());
+        startClimb(player, Direction.fromYRot(player.getYRot()));
+    }
+
+    private static boolean startClimb(LocalPlayer player, Direction facing) {
         // parede com pelo menos 2 blocos de altura
-        if (!touching(player, facing, 0.0) || !touching(player, facing, 1.3)) return;
+        if (!touching(player, facing, 0.0) || !touching(player, facing, 1.3)) return false;
         wall = facing;
         set(player, Poses.CLIMB);
+        return true;
+    }
+
+    /** Wall jump: agarra na parede em que bateu, sem precisar cair no chao. */
+    private static boolean chain(LocalPlayer player) {
+        if (!Poses.wallRun) return false;
+        Direction old = wall;
+        for (Direction dir : new Direction[] {old.getOpposite(), old.getClockWise(), old.getCounterClockWise()}) {
+            if (startClimb(player, dir)) {
+                kickTicks = 0;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean free(LocalPlayer player, double x, double y, double z) {
+        return player.level().noCollision(player, player.getBoundingBox().move(x, y, z));
     }
 
     private static boolean touching(LocalPlayer player, Direction dir, double up) {
@@ -370,13 +425,26 @@ public final class Moves {
             set(player, Poses.NONE);
         } else if (jumpPressed && ticks > 2) { // pulo na parede: joga uns 3 blocos para longe
             kickTicks = KICK_TICKS;
+            wallChain = true;
             player.setDeltaMovement(-wall.getStepX() * KICK_SPEED, 0.42, -wall.getStepZ() * KICK_SPEED);
             player.playSound(ModSounds.JUMP.get(), 0.6F, 1.0F);
             airTicks = 2;
             set(player, Poses.NONE);
-        } else if (sneakPressed || up == 0 && side == 0 || ticks > MAX_CLIMB || up < 0 && player.onGround()) {
+        } else if (sneakPressed || up == 0 && side == 0 && ticks > 12 || ticks > MAX_CLIMB || up < 0 && player.onGround()) {
             recentRun = 0;
             set(player, Poses.NONE);
+        } else if (up > 0 && !free(player, 0, CLIMB_SPEED, 0)
+                && free(player, -wall.getStepX(), CLIMB_SPEED, -wall.getStepZ())) {
+            // bloco saindo da parede: contorna por fora, como um degrau no chao
+            player.setDeltaMovement(-wall.getStepX() * 0.35, 0, -wall.getStepZ() * 0.35);
+            player.resetFallDistance();
+            send(player);
+        } else if (up > 0 && !touching(player, wall, 0.0)
+                && !free(player, wall.getStepX() * 1.1, 1.2, wall.getStepZ() * 1.1)) {
+            // passou do bloco e a parede continua: volta para ela subindo
+            player.setDeltaMovement(wall.getStepX() * 0.35, CLIMB_SPEED, wall.getStepZ() * 0.35);
+            player.resetFallDistance();
+            send(player);
         } else if (!touching(player, wall, 0.0)) { // topo ou beirada
             if (up > 0) player.setDeltaMovement(wall.getStepX() * 0.3, 0.35, wall.getStepZ() * 0.3);
             recentRun = 0;

@@ -5,7 +5,7 @@ import java.util.Map;
 
 /** Estado visual guardado no cliente (nao usa classes exclusivas do cliente). */
 public final class Poses {
-    public static final int NONE = 0, CHARGE = 1, DASH = 2, HOMING = 3, STOMP = 4, CLIMB = 5, AIRDASH = 6, SOMERSAULT = 7, BOOST = 8;
+    public static final int NONE = 0, CHARGE = 1, DASH = 2, HOMING = 3, STOMP = 4, CLIMB = 5, AIRDASH = 6, SOMERSAULT = 7, BOOST = 8, TRICK = 9;
 
     public record Pose(int id, float yaw, float lean, long start) {
         /** Segundos desde que a pose comecou. */

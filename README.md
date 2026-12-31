@@ -19,3 +19,4 @@ Modelos, texturas e sons vêm do addon *Speed Demon*, de **esshh5568**.
 Parado: depois de 8 s bate o pé, depois de 22 s deita.
 Debaixo da água os golpes funcionam como na terra.
 Líquidos e paredes exigem velocidade: corra em terra até os braços irem para trás (ou use o boost).
+Homing attack faz uma manobra aleatória. Pular de uma parede em outra agarra nela (wall jump). Em buraco de 1 bloco o Sonic rasteja.

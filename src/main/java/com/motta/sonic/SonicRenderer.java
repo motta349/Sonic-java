@@ -67,10 +67,26 @@ public final class SonicRenderer {
     private static final Map<Integer, Integer> IDLE = new HashMap<>();
     private static final int IDLE_TAP = 160, IDLE_LIE = 440, LIE_DOWN = 13;
 
+    // quem pode mostrar a animacao de queda: saiu do chao sem pular, ou depois de dash no ar e homing
+    private static final Map<Integer, Boolean> FALL = new HashMap<>();
+    private static final Map<Integer, Boolean> AIRBORNE = new HashMap<>();
+
+    private static void trackFall(Player player) {
+        int id = player.getId();
+        int pose = Poses.get(id).id();
+        boolean air = !player.onGround();
+        if (!air) FALL.put(id, false);
+        else if (!AIRBORNE.getOrDefault(id, false)) FALL.put(id, player.getY() - player.yo <= 0.05);
+        if (pose == Poses.AIRDASH || pose == Poses.HOMING || pose == Poses.TRICK) FALL.put(id, true);
+        if (pose == Poses.STOMP || pose == Poses.SOMERSAULT) FALL.put(id, false);
+        AIRBORNE.put(id, air);
+    }
+
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         Player player = event.player;
         if (event.phase != TickEvent.Phase.END || !player.level().isClientSide) return;
+        trackFall(player);
         boolean still = Math.abs(player.getX() - player.xo) < 0.02 && Math.abs(player.getZ() - player.zo) < 0.02
                 && Math.abs(player.getY() - player.yo) < 0.02 && !player.isCrouching() && !player.isSleeping()
                 && !player.isPassenger() && player.attackAnim == 0F && !player.isUsingItem() && player.hurtTime == 0
@@ -97,7 +113,11 @@ public final class SonicRenderer {
         boolean boosting = state.id() == Poses.BOOST;
         boolean sleeping = player.isSleeping() && player.getBedOrientation() != null;
         Poses.Punch punch = Poses.getPunch(player.getId());
-        boolean inBall = !climbing && !airDash && !somersault && !boosting && !sleeping && punch == null && (state.id() != Poses.NONE
+        boolean crawling = player.getPose() == net.minecraft.world.entity.Pose.SWIMMING && Abilities.noRoom(player);
+        boolean falling = state.id() == Poses.NONE && !player.onGround() && !player.getAbilities().flying
+                && !player.isPassenger() && FALL.getOrDefault(player.getId(), false);
+        boolean trick = state.id() == Poses.TRICK;
+        boolean inBall = !crawling && !falling && !trick && !climbing && !airDash && !somersault && !boosting && !sleeping && punch == null && (state.id() != Poses.NONE
                 || !player.onGround() && !player.getAbilities().flying
                 && !player.isPassenger() && Math.abs(player.getY() - player.yo) > 0.01);
         if (climbing) {
@@ -120,6 +140,10 @@ public final class SonicRenderer {
             pose.mulPose(Axis.XP.rotationDegrees(90F));
             pose.mulPose(Axis.YP.rotationDegrees(state.lean())); // vira na parede
         }
+        if (crawling) { // deitado de brucos, como o rastejar do Minecraft
+            pose.mulPose(Axis.XP.rotationDegrees(-90F));
+            pose.translate(0F, -0.7F, 0.3F);
+        }
         pose.scale(-0.9375F, -0.9375F, 0.9375F);
         pose.translate(0F, -1.501F, 0F);
 
@@ -129,7 +153,8 @@ public final class SonicRenderer {
         } else {
             sonic.getAllParts().forEach(ModelPart::resetPose);
             showParts(player);
-            animate(player, state, punch, partial, headYaw, pitch);
+            if (crawling) crawl(player.walkAnimation.position(partial));
+            else animate(player, state, punch, partial, headYaw, pitch);
         }
         VertexConsumer buffer = event.getMultiBufferSource()
                 .getBuffer(RenderType.entityCutoutNoCull(inBall ? BALL_SKIN : SKIN));
@@ -182,6 +207,36 @@ public final class SonicRenderer {
             bones.put("foot_" + side, part(full, "leg_" + side, "foot_" + side));
         }
         return bones;
+    }
+
+    /** As mesmas contas da animacao de nado do jogador vanilla. */
+    private static void crawl(float swing) {
+        Map<String, ModelPart> bones = bones();
+        ModelPart left = bones.get("arm_left"), right = bones.get("arm_right");
+        float step = swing % 26F;
+        float x, leftZ, rightZ;
+        if (step < 14F) {
+            float a = 1.8707964F * (-65F * step + step * step) / (-65F * 14F + 14F * 14F);
+            x = 0F;
+            leftZ = Mth.PI + a;
+            rightZ = Mth.PI - a;
+        } else if (step < 22F) {
+            float f = (step - 14F) / 8F;
+            x = Mth.HALF_PI * f;
+            leftZ = 5.012389F - 1.8707964F * f;
+            rightZ = 1.2707963F + 1.8707964F * f;
+        } else {
+            float f = (step - 22F) / 4F;
+            x = Mth.HALF_PI - Mth.HALF_PI * f;
+            leftZ = rightZ = Mth.PI;
+        }
+        left.xRot = right.xRot = x;
+        left.yRot = right.yRot = Mth.PI;
+        left.zRot = leftZ;
+        right.zRot = rightZ;
+        bones.get("leg_left").xRot = 0.3F * Mth.cos(swing / 3F + Mth.PI);
+        bones.get("leg_right").xRot = 0.3F * Mth.cos(swing / 3F);
+        bones.get("skull").xRot = -Mth.PI / 4F;
     }
 
     /** Aura do boost. */
@@ -266,7 +321,18 @@ public final class SonicRenderer {
             Anims.laying(bones, c);
             return;
         }
-        if (state.id() == Poses.AIRDASH) {
+        if (state.id() == Poses.TRICK) {
+            c.t = state.seconds();
+            switch (Math.round(state.lean())) {
+                case 1 -> Anims.trick2(bones, c);
+                case 2 -> Anims.trick3(bones, c);
+                case 3 -> Anims.trick4(bones, c);
+                default -> Anims.trick(bones, c);
+            }
+        } else if (punch == null && state.id() == Poses.NONE && !player.onGround() && !player.getAbilities().flying
+                && !player.isPassenger() && FALL.getOrDefault(player.getId(), false)) {
+            Anims.fall(bones, c);
+        } else if (state.id() == Poses.AIRDASH) {
             c.t = state.seconds();
             Anims.jumpdash(bones, c);
         } else if (state.id() == Poses.SOMERSAULT) {

@@ -17,6 +17,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.event.TickEvent;
@@ -135,6 +136,12 @@ public final class Abilities {
                 || height < 0.7 || height > 1.3 ? null : fluid;
     }
 
+    /** Nao ha espaco para o Sonic ficar em pe (buraco de um bloco). */
+    static boolean noRoom(Player player) {
+        return !player.level().noCollision(player, new AABB(player.getX() - 0.3, player.getY(), player.getZ() - 0.3,
+                player.getX() + 0.3, player.getY() + 1.4, player.getZ() + 0.3).deflate(0.001));
+    }
+
     private static boolean isDashing(Player player, boolean client) {
         int pose = client ? Poses.get(player.getId()).id() : Poses.NONE;
         return pose == Poses.DASH || pose == Poses.BOOST;
@@ -176,6 +183,9 @@ public final class Abilities {
         if (pose == Pose.SLEEPING || pose == Pose.DYING) return;
         if (isSpinning(player)) {
             resize(event, 1.0F, 0.8F);
+        } else if (player.tickCount > 0 && (pose == Pose.STANDING || pose == Pose.CROUCHING
+                || pose == Pose.SWIMMING && player.isInWater()) && noRoom(player)) {
+            resize(event, 0.6F, 0.4F); // rastejando
         } else if (pose == Pose.STANDING || pose == Pose.SWIMMING && player.isInWater()) {
             resize(event, 1.4F, 1.2F); // o Sonic nao nada
         } else if (pose == Pose.CROUCHING) {
