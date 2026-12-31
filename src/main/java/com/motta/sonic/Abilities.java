@@ -46,6 +46,13 @@ public final class Abilities {
     private static int liquidGrace; // so o jogador local
     static final double RUN_SPEED = 0.75; // blocos por tick: quando os bracos vao para tras
     private static int fast; // so o jogador local
+    private static int keepRun; // embalo do spin dash, so o jogador local
+
+    /** Saiu do spin dash: entra correndo na velocidade que carregou (1 = maxima). */
+    static void spinOut(Player player, float power) {
+        charge.put(player.getUUID() + "c", Math.round(RAMP_TICKS * power));
+        keepRun = 40;
+    }
 
     /** Correu rapido o bastante ha pouco: pode correr em liquidos e paredes. */
     static boolean isFast() {
@@ -66,9 +73,14 @@ public final class Abilities {
             if (player.zza > 0 && !player.isShiftKeyDown()) player.setSprinting(true);
         }
 
+        if (local && keepRun > 0) {
+            keepRun--;
+            if (player.zza > 0 && !player.isShiftKeyDown()) player.setSprinting(true);
+        }
+
         String key = player.getUUID() + (client ? "c" : "s");
         int c = charge.getOrDefault(key, 0);
-        c = player.isSprinting() ? Math.min(RAMP_TICKS, c + 1) : 0;
+        c = player.isSprinting() ? Math.min(RAMP_TICKS, c + 1) : local && keepRun > 0 ? c : 0;
         charge.put(key, c);
 
         setModifier(player.getAttribute(Attributes.MOVEMENT_SPEED), SPEED_ID,

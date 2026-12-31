@@ -32,6 +32,9 @@ public final class Moves {
     private static boolean releaseSpin;
     private static boolean wallChain; // pulou de uma parede e ainda nao caiu no chao
     private static final int TRICKS = 4, TRICK_TICKS = 18;
+    private static final int BALL_AIR_LIMIT = 100; // 5 segundos no ar e sai da bola
+    private static double momentum; // velocidade levada para o pulo
+    private static boolean carry;   // pulo saido do spin dash: mantem mesmo sem apertar W
     private static float lean;
     private static final double BOOST_SPEED = 1.8;
 
@@ -131,6 +134,7 @@ public final class Moves {
             case Poses.TRICK -> trick(player, jumpPressed, sneakPressed);
             default -> idle(player, jumpPressed, sneakPressed);
         }
+        keepMomentum(player);
     }
 
     private static void idle(LocalPlayer player, boolean jumpPressed, boolean sneakPressed) {
@@ -238,30 +242,66 @@ public final class Moves {
             }
             send(player); // acompanha a direcao do olhar
         } else {
-            dashTime = 40 + charge * 2;
+            float power = charge / (float) MAX_CHARGE;
+            dashTime = 15 + Math.round(125 * power * power); // de menos de 1 s ate 7 s
             set(player, Poses.DASH);
         }
     }
 
     private static void dash(LocalPlayer player, boolean jumpPressed, boolean sneakPressed) {
-        boolean room = roomToStand(player);
-        if (jumpPressed && room) { // sai do spin com a cambalhota do addon
-            Vec3 v = player.getDeltaMovement();
-            player.setDeltaMovement(v.x, JUMP_SPEED, v.z);
+        float power = charge / (float) MAX_CHARGE;
+        double speed = (0.6 + power) * (1.0 - 0.3 * Math.min(1.0, ticks / (double) dashTime));
+        Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
+        if (jumpPressed && roomToStand(player)) { // sai do spin com a cambalhota do addon
+            player.setDeltaMovement(look.x * speed, JUMP_SPEED, look.z * speed);
             jumpHold = JUMP_HOLD;
             airTicks = 2;
+            momentum = speed;
+            carry = true;
+            Abilities.spinOut(player, power);
             set(player, Poses.SOMERSAULT);
             return;
         }
-        if (ticks >= dashTime || sneakPressed) { // num buraco, passa a rastejar
+        if (sneakPressed) {
             set(player, Poses.NONE);
             return;
         }
-        double start = 0.65 + 0.75 * charge / MAX_CHARGE;
-        double speed = Math.max(0.2, start + (0.15 - start) * ticks / dashTime);
-        Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
+        if (ticks >= dashTime || airTicks >= BALL_AIR_LIMIT) { // num buraco, passa a rastejar
+            Abilities.spinOut(player, power);
+            set(player, Poses.NONE);
+            return;
+        }
         player.setDeltaMovement(look.x * speed, player.getDeltaMovement().y, look.z * speed);
         send(player);
+    }
+
+    /** No ar o Sonic nao perde a velocidade com que saiu do chao. */
+    private static void keepMomentum(LocalPlayer player) {
+        if (pose == Poses.HOMING || pose == Poses.STOMP || pose == Poses.CLIMB || kickTicks > 0
+                || player.horizontalCollision || player.isInWater() || player.getAbilities().flying) {
+            momentum = 0;
+            carry = false;
+            return;
+        }
+        double speed = Math.hypot(player.getX() - player.xo, player.getZ() - player.zo);
+        if (player.onGround() && !(carry && ticks == 0)) {
+            momentum = speed;
+            carry = false;
+            return;
+        }
+        if (pose != Poses.NONE && pose != Poses.SOMERSAULT) return;
+        float forward = player.input.forwardImpulse;
+        if (forward < 0 || forward == 0 && !carry) { // soltou: freia normalmente
+            momentum = Math.min(momentum, speed);
+            carry = false;
+            return;
+        }
+        if (momentum < 0.35) return;
+        Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
+        double side = player.input.leftImpulse;
+        Vec3 dir = forward == 0 ? look
+                : new Vec3(look.x * forward + look.z * side, 0, look.z * forward - look.x * side).normalize();
+        player.setDeltaMovement(dir.x * momentum, player.getDeltaMovement().y, dir.z * momentum);
     }
 
     private static boolean roomToStand(LocalPlayer player) {
@@ -377,7 +417,7 @@ public final class Moves {
             Network.CHANNEL.sendToServer(new Network.Action(Network.Action.STOMP_LAND, 0));
             player.setDeltaMovement(0, STOMP_BOUNCE, 0);
             set(player, Poses.NONE);
-        } else if (ticks > 200) {
+        } else if (ticks > BALL_AIR_LIMIT) {
             set(player, Poses.NONE);
         } else {
             player.setDeltaMovement(0, -STOMP_SPEED, 0);

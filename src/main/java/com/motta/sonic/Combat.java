@@ -168,7 +168,7 @@ public final class Combat {
             player.resetFallDistance();
         }
 
-        if (state.pose == Poses.DASH && state.poseTime <= 130) {
+        if (state.pose == Poses.DASH && state.poseTime <= 160) {
             for (LivingEntity target : player.level().getEntitiesOfClass(LivingEntity.class,
                     player.getBoundingBox().inflate(1.0, 0.3, 1.0), e -> canHit(player, e))) {
                 if (target.invulnerableTime <= 0

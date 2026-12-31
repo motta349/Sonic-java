@@ -69,17 +69,19 @@ public final class SonicRenderer {
 
     // quem pode mostrar a animacao de queda: saiu do chao sem pular, ou depois de dash no ar e homing
     private static final Map<Integer, Boolean> FALL = new HashMap<>();
-    private static final Map<Integer, Boolean> AIRBORNE = new HashMap<>();
+    private static final Map<Integer, Integer> AIRBORNE = new HashMap<>(); // ticks no ar
 
     private static void trackFall(Player player) {
         int id = player.getId();
         int pose = Poses.get(id).id();
         boolean air = !player.onGround();
         if (!air) FALL.put(id, false);
-        else if (!AIRBORNE.getOrDefault(id, false)) FALL.put(id, player.getY() - player.yo <= 0.05);
+        else if (AIRBORNE.getOrDefault(id, 0) == 0) FALL.put(id, player.getY() - player.yo <= 0.05);
         if (pose == Poses.AIRDASH || pose == Poses.HOMING || pose == Poses.TRICK) FALL.put(id, true);
         if (pose == Poses.STOMP || pose == Poses.SOMERSAULT) FALL.put(id, false);
-        AIRBORNE.put(id, air);
+        int ticks = air ? AIRBORNE.getOrDefault(id, 0) + 1 : 0;
+        if (ticks >= 100) FALL.put(id, true); // 5 segundos no ar: sai da bola
+        AIRBORNE.put(id, ticks);
     }
 
     @SubscribeEvent
